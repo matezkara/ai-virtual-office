@@ -1,0 +1,107 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { toTaskDTO } from "@/lib/office";
+
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  const tasks = await prisma.task.findMany({
+    include: { assignedTo: { include: { department: true } } },
+    orderBy: { updatedAt: "desc" },
+  });
+  return NextResponse.json(tasks.map(toTaskDTO));
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const { title, description, assignedToId, createdBy, status, action, taskId, approvalNote, deliverable } =
+      body;
+
+    if (action === "approve" && taskId) {
+      const updated = await prisma.task.update({
+        where: { id: taskId },
+        data: {
+          status: "COMPLETED",
+          approvalNote: approvalNote || "تمت الموافقة من CEO",
+        },
+        include: { assignedTo: { include: { department: true } } },
+      });
+      if (updated.assignedToId) {
+        await prisma.agent.update({
+          where: { id: updated.assignedToId },
+          data: { status: "ACTIVE" },
+        });
+      }
+      return NextResponse.json(toTaskDTO(updated));
+    }
+
+    if (action === "reject" && taskId) {
+      const updated = await prisma.task.update({
+        where: { id: taskId },
+        data: {
+          status: "REJECTED",
+          approvalNote: approvalNote || "مرفوض من CEO",
+        },
+        include: { assignedTo: { include: { department: true } } },
+      });
+      return NextResponse.json(toTaskDTO(updated));
+    }
+
+    if (action === "handoff" && taskId) {
+      const { toAgentId } = body;
+      const updated = await prisma.task.update({
+        where: { id: taskId },
+        data: {
+          assignedToId: toAgentId,
+          status: "IN_PROGRESS",
+        },
+        include: { assignedTo: { include: { department: true } } },
+      });
+      return NextResponse.json(toTaskDTO(updated));
+    }
+
+    if (action === "submit_for_approval" && taskId) {
+      const updated = await prisma.task.update({
+        where: { id: taskId },
+        data: {
+          status: "AWAITING_CEO_APPROVAL",
+          deliverable: deliverable || undefined,
+        },
+        include: { assignedTo: { include: { department: true } } },
+      });
+      return NextResponse.json(toTaskDTO(updated));
+    }
+
+    if (!title || !description) {
+      return NextResponse.json({ error: "العنوان والوصف مطلوبان" }, { status: 400 });
+    }
+
+    const task = await prisma.task.create({
+      data: {
+        title,
+        description,
+        assignedToId: assignedToId || null,
+        createdBy: createdBy || "CEO",
+        status: status || "PENDING",
+      },
+      include: { assignedTo: { include: { department: true } } },
+    });
+
+    if (assignedToId) {
+      await prisma.agent.update({
+        where: { id: assignedToId },
+        data: { status: "BUSY" },
+      });
+    }
+
+    return NextResponse.json(toTaskDTO(task), { status: 201 });
+  } catch (e) {
+    console.error(e);
+    return NextResponse.json({ error: "فشل العملية" }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  return POST(req);
+}

@@ -1,0 +1,61 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { toAgentDTO } from "@/lib/office";
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const { name, role, departmentId, gender, skills, tools, reportsTo } = body;
+
+    if (!name || !role || !departmentId) {
+      return NextResponse.json({ error: "الاسم والدور والقسم مطلوبة" }, { status: 400 });
+    }
+
+    const dept = await prisma.department.findUnique({ where: { id: departmentId } });
+    if (!dept) {
+      return NextResponse.json({ error: "القسم غير موجود" }, { status: 404 });
+    }
+
+    const layla = await prisma.agent.findFirst({ where: { name: "ليلى" } });
+
+    const agent = await prisma.agent.create({
+      data: {
+        name,
+        role,
+        avatar: name,
+        departmentId,
+        status: "PENDING_APPROVAL",
+        gender: gender === "female" ? "female" : "male",
+        reportsTo: reportsTo || dept.managerRole || "ليلى",
+        isDepartmentHead: false,
+        systemPrompt: `اسمك: ${name}. أنت ${role} في قسم ${dept.name}. بانتظار موافقة التعيين من المدير التنفيذي.`,
+        guardrails: "بانتظار موافقة التعيين. لا تنفذ مهاماً تشغيلية قبل التفعيل.",
+        skills: JSON.stringify(Array.isArray(skills) ? skills : ["عام"]),
+        tools: JSON.stringify(Array.isArray(tools) ? tools : ["أساسيات"]),
+      },
+      include: { department: true },
+    });
+
+    if (layla) {
+      await prisma.message.create({
+        data: {
+          agentId: layla.id,
+          sender: "SYSTEM",
+          content: `طلب تعيين جديد عبر ليلى: ${name} — ${role} في ${dept.name}. بانتظار موافقة CEO.`,
+        },
+      });
+      await prisma.message.create({
+        data: {
+          agentId: agent.id,
+          sender: "SYSTEM",
+          content: `مرحباً ${name}. تم استلام طلب تعيينك عبر الموارد البشرية (ليلى). بانتظار موافقة المدير التنفيذي.`,
+        },
+      });
+    }
+
+    return NextResponse.json(toAgentDTO(agent), { status: 201 });
+  } catch (e) {
+    console.error(e);
+    return NextResponse.json({ error: "فشل التعيين" }, { status: 500 });
+  }
+}

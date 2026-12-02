@@ -1,0 +1,71 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Department {
+  id          String  @id @default(cuid())
+  name        String
+  code        String  @unique
+  color       String
+  description String
+  managerRole String?
+  agents      Agent[]
+}
+
+model Agent {
+  id                String   @id @default(cuid())
+  name              String
+  role              String
+  avatar            String
+  departmentId      String
+  department        Department @relation(fields: [departmentId], references: [id])
+  status            String   @default("PENDING_APPROVAL")
+  systemPrompt      String
+  guardrails        String
+  skills            String
+  tools             String
+  reportsTo         String?
+  isDepartmentHead  Boolean  @default(false)
+  gender            String?
+  tasks             Task[]   @relation("AssignedTasks")
+  messages          Message[]
+}
+
+model Task {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  assignedToId String?
+  assignedTo  Agent?   @relation("AssignedTasks", fields: [assignedToId], references: [id])
+  createdBy   String
+  status      String   @default("PENDING")
+  deliverable String?
+  approvalNote String?
+  pipelineId  String?
+  stage       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  agentId   String
+  agent     Agent    @relation(fields: [agentId], references: [id])
+  sender    String
+  content   String
+  createdAt DateTime @default(now())
+}
+
+model LiveMeetingMessage {
+  id        String   @id @default(cuid())
+  sender    String
+  agentId   String?
+  agentName String?
+  content   String
+  createdAt DateTime @default(now())
+}
