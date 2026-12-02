@@ -1,12 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { meetingBroadcast } from "@/lib/ai";
+import { privateNoStore, requireAuth } from "@/lib/auth";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const identity = await requireAuth(req);
+  if (identity instanceof Response) return identity;
+
   try {
     const { topic, mode } = await req.json();
     if (!topic) {
-      return NextResponse.json({ error: "موضوع الاجتماع مطلوب" }, { status: 400 });
+      return NextResponse.json({ error: "موضوع الاجتماع مطلوب" }, { status: 400, headers: privateNoStore });
     }
 
     const meetingMode = mode === "allhands" ? "allhands" : "executive";
@@ -57,14 +63,17 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    return NextResponse.json({
-      mode: meetingMode,
-      topic,
-      attendees: agents.map((a) => ({ id: a.id, name: a.name, role: a.role })),
-      responses,
-    });
+    return NextResponse.json(
+      {
+        mode: meetingMode,
+        topic,
+        attendees: agents.map((a) => ({ id: a.id, name: a.name, role: a.role })),
+        responses,
+      },
+      { headers: privateNoStore }
+    );
   } catch (e) {
     console.error(e);
-    return NextResponse.json({ error: "فشل الاجتماع" }, { status: 500 });
+    return NextResponse.json({ error: "فشل الاجتماع" }, { status: 500, headers: privateNoStore });
   }
 }

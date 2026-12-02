@@ -1,11 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { chatCompletion } from "@/lib/ai";
+import { privateNoStore, requireAuth } from "@/lib/auth";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  const identity = await requireAuth(req);
+  if (identity instanceof Response) return identity;
+
   const messages = await prisma.message.findMany({
     where: { agentId: params.id },
     orderBy: { createdAt: "asc" },
@@ -18,7 +24,8 @@ export async function GET(
       sender: m.sender,
       content: m.content,
       createdAt: m.createdAt.toISOString(),
-    }))
+    })),
+    { headers: privateNoStore }
   );
 }
 
@@ -26,10 +33,13 @@ export async function POST(
   req: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  const identity = await requireAuth(req);
+  if (identity instanceof Response) return identity;
+
   try {
     const { content } = await req.json();
     if (!content || typeof content !== "string") {
-      return NextResponse.json({ error: "الرسالة مطلوبة" }, { status: 400 });
+      return NextResponse.json({ error: "الرسالة مطلوبة" }, { status: 400, headers: privateNoStore });
     }
 
     const agent = await prisma.agent.findUnique({
@@ -37,7 +47,7 @@ export async function POST(
       include: { department: true },
     });
     if (!agent) {
-      return NextResponse.json({ error: "الموظف غير موجود" }, { status: 404 });
+      return NextResponse.json({ error: "الموظف غير موجود" }, { status: 404, headers: privateNoStore });
     }
 
     await prisma.message.create({
@@ -67,15 +77,18 @@ export async function POST(
       data: { agentId: agent.id, sender: "AGENT", content: reply },
     });
 
-    return NextResponse.json({
-      id: agentMsg.id,
-      agentId: agent.id,
-      sender: "AGENT",
-      content: reply,
-      createdAt: agentMsg.createdAt.toISOString(),
-    });
+    return NextResponse.json(
+      {
+        id: agentMsg.id,
+        agentId: agent.id,
+        sender: "AGENT",
+        content: reply,
+        createdAt: agentMsg.createdAt.toISOString(),
+      },
+      { headers: privateNoStore }
+    );
   } catch (e) {
     console.error(e);
-    return NextResponse.json({ error: "فشل الإرسال" }, { status: 500 });
+    return NextResponse.json({ error: "فشل الإرسال" }, { status: 500, headers: privateNoStore });
   }
 }

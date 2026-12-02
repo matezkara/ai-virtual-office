@@ -7,14 +7,21 @@ import {
   getLiveMeeting,
   startLiveMeeting,
 } from "@/lib/liveMeeting";
+import { privateNoStore, requireAuth } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  return NextResponse.json({ live: getLiveMeeting() });
+export async function GET(req: NextRequest) {
+  const identity = await requireAuth(req);
+  if (identity instanceof Response) return identity;
+
+  return NextResponse.json({ live: getLiveMeeting() }, { headers: privateNoStore });
 }
 
 export async function POST(req: NextRequest) {
+  const identity = await requireAuth(req);
+  if (identity instanceof Response) return identity;
+
   try {
     const body = await req.json();
     const { action, topic, content, agentId } = body;
@@ -40,16 +47,16 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      return NextResponse.json({ live: getLiveMeeting() });
+      return NextResponse.json({ live: getLiveMeeting() }, { headers: privateNoStore });
     }
 
     if (action === "speak") {
       const live = getLiveMeeting();
       if (!live?.active) {
-        return NextResponse.json({ error: "لا يوجد اجتماع مباشر" }, { status: 400 });
+        return NextResponse.json({ error: "لا يوجد اجتماع مباشر" }, { status: 400, headers: privateNoStore });
       }
       if (!content) {
-        return NextResponse.json({ error: "المحتوى مطلوب" }, { status: 400 });
+        return NextResponse.json({ error: "المحتوى مطلوب" }, { status: 400, headers: privateNoStore });
       }
 
       addLiveMessage({
@@ -84,17 +91,17 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      return NextResponse.json({ live: getLiveMeeting() });
+      return NextResponse.json({ live: getLiveMeeting() }, { headers: privateNoStore });
     }
 
     if (action === "end") {
       const ended = endLiveMeeting();
-      return NextResponse.json({ live: null, ended });
+      return NextResponse.json({ live: null, ended }, { headers: privateNoStore });
     }
 
-    return NextResponse.json({ error: "إجراء غير معروف" }, { status: 400 });
+    return NextResponse.json({ error: "إجراء غير معروف" }, { status: 400, headers: privateNoStore });
   } catch (e) {
     console.error(e);
-    return NextResponse.json({ error: "فشل الاجتماع المباشر" }, { status: 500 });
+    return NextResponse.json({ error: "فشل الاجتماع المباشر" }, { status: 500, headers: privateNoStore });
   }
 }

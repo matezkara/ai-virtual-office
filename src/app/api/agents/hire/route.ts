@@ -1,19 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { toAgentDTO } from "@/lib/office";
+import { privateNoStore, requireAuth } from "@/lib/auth";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const identity = await requireAuth(req);
+  if (identity instanceof Response) return identity;
+
   try {
     const body = await req.json();
     const { name, role, departmentId, gender, skills, tools, reportsTo } = body;
 
     if (!name || !role || !departmentId) {
-      return NextResponse.json({ error: "الاسم والدور والقسم مطلوبة" }, { status: 400 });
+      return NextResponse.json({ error: "الاسم والدور والقسم مطلوبة" }, { status: 400, headers: privateNoStore });
     }
 
     const dept = await prisma.department.findUnique({ where: { id: departmentId } });
     if (!dept) {
-      return NextResponse.json({ error: "القسم غير موجود" }, { status: 404 });
+      return NextResponse.json({ error: "القسم غير موجود" }, { status: 404, headers: privateNoStore });
     }
 
     const layla = await prisma.agent.findFirst({ where: { name: "ليلى" } });
@@ -53,9 +59,9 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    return NextResponse.json(toAgentDTO(agent), { status: 201 });
+    return NextResponse.json(toAgentDTO(agent), { status: 201, headers: privateNoStore });
   } catch (e) {
     console.error(e);
-    return NextResponse.json({ error: "فشل التعيين" }, { status: 500 });
+    return NextResponse.json({ error: "فشل التعيين" }, { status: 500, headers: privateNoStore });
   }
 }

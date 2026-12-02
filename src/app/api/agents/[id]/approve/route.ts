@@ -1,20 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { toAgentDTO } from "@/lib/office";
+import { privateNoStore, requireAuth } from "@/lib/auth";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  const identity = await requireAuth(req);
+  if (identity instanceof Response) return identity;
+
   try {
     const agent = await prisma.agent.findUnique({ where: { id: params.id } });
     if (!agent) {
-      return NextResponse.json({ error: "الموظف غير موجود" }, { status: 404 });
+      return NextResponse.json({ error: "الموظف غير موجود" }, { status: 404, headers: privateNoStore });
     }
     if (agent.status !== "PENDING_APPROVAL") {
       return NextResponse.json(
         { error: "الموظف ليس بانتظار الموافقة" },
-        { status: 400 }
+        { status: 400, headers: privateNoStore }
       );
     }
 
@@ -60,9 +66,9 @@ export async function POST(
       },
     });
 
-    return NextResponse.json(toAgentDTO(activated));
+    return NextResponse.json(toAgentDTO(activated), { headers: privateNoStore });
   } catch (e) {
     console.error(e);
-    return NextResponse.json({ error: "فشلت الموافقة" }, { status: 500 });
+    return NextResponse.json({ error: "فشلت الموافقة" }, { status: 500, headers: privateNoStore });
   }
 }

@@ -1,8 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { toTaskDTO } from "@/lib/office";
+import { privateNoStore, requireAuth } from "@/lib/auth";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const identity = await requireAuth(req);
+  if (identity instanceof Response) return identity;
+
   try {
     const body = await req.json().catch(() => ({}));
     const title = body.title || "دورة عمل متكاملة";
@@ -92,14 +98,17 @@ export async function POST(req: NextRequest) {
       created.push(toTaskDTO(task));
     }
 
-    return NextResponse.json({
-      pipelineId,
-      title,
-      tasks: created,
-      note: "المراحل الإبداعية تتخطى مريم/عمر إن كانا PENDING_APPROVAL",
-    });
+    return NextResponse.json(
+      {
+        pipelineId,
+        title,
+        tasks: created,
+        note: "المراحل الإبداعية تتخطى مريم/عمر إن كانا PENDING_APPROVAL",
+      },
+      { headers: privateNoStore }
+    );
   } catch (e) {
     console.error(e);
-    return NextResponse.json({ error: "فشل تشغيل خط الأنابيب" }, { status: 500 });
+    return NextResponse.json({ error: "فشل تشغيل خط الأنابيب" }, { status: 500, headers: privateNoStore });
   }
 }
