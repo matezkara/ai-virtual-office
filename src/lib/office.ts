@@ -1,4 +1,4 @@
-import { prisma } from "./prisma";
+import { ensureOfficeDb, prisma } from "./prisma";
 import { getLiveMeeting } from "./liveMeeting";
 import type { AgentDTO, DepartmentDTO, OfficeKPI, OfficeState, TaskDTO } from "./types";
 
@@ -150,6 +150,7 @@ export function computeKPI(
 export async function getOfficeState(
   opts: { includeSecrets?: boolean } = {}
 ): Promise<OfficeState> {
+  await ensureOfficeDb();
   const [departments, agents, tasks] = await Promise.all([
     prisma.department.findMany({ orderBy: { name: "asc" } }),
     prisma.agent.findMany({ include: { department: true }, orderBy: { name: "asc" } }),

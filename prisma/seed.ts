@@ -1,8 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 
-const prisma = new PrismaClient();
-
-async function main() {
+export async function seedOffice(prisma: PrismaClient) {
   await prisma.liveMeetingMessage.deleteMany();
   await prisma.message.deleteMany();
   await prisma.task.deleteMany();
@@ -358,11 +356,19 @@ async function main() {
   console.log("Seed complete: 6 departments, 15 agents, sample tasks");
 }
 
-main()
-  .catch((e) => {
+async function main() {
+  const prisma = new PrismaClient();
+  try {
+    await seedOffice(prisma);
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+// Only when run via `npm run db:seed`, not when imported by the Next server.
+if (process.env.npm_lifecycle_event === "db:seed") {
+  main().catch((e) => {
     console.error(e);
     process.exit(1);
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
   });
+}

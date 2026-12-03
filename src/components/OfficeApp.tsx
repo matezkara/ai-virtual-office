@@ -32,6 +32,7 @@ export default function OfficeApp() {
   const [tab, setTab] = useState<"panel" | "sim">("panel");
   const [office, setOffice] = useState<OfficeState | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hireOpen, setHireOpen] = useState(false);
   const [meetingOpen, setMeetingOpen] = useState(false);
@@ -42,8 +43,30 @@ export default function OfficeApp() {
     try {
       const res = await fetch("/api/office", { cache: "no-store" });
       const data = await res.json();
-      setOffice(data);
+      if (
+        !res.ok ||
+        !data ||
+        !Array.isArray(data.agents) ||
+        !Array.isArray(data.departments) ||
+        !Array.isArray(data.tasks) ||
+        !data.kpi
+      ) {
+        setOffice(null);
+        setLoadError(
+          typeof data?.error === "string"
+            ? data.error
+            : res.status === 401
+              ? "يلزم تسجيل الدخول لعرض المكتب"
+              : "تعذر تحميل بيانات المكتب"
+        );
+        return;
+      }
+      setLoadError(null);
+      setOffice(data as OfficeState);
       if (data.liveMeeting?.active) setLivePanelOpen(true);
+    } catch {
+      setOffice(null);
+      setLoadError("تعذر الاتصال بالخادم");
     } finally {
       setLoading(false);
     }
@@ -101,11 +124,22 @@ export default function OfficeApp() {
     }
   }
 
-  if (loading || !office) {
+  if (loading && !office) {
     return (
       <div className="flex min-h-screen items-center justify-center gap-2 text-[var(--muted)]">
         <Loader2 className="h-5 w-5 animate-spin" />
         جاري تحميل المكتب...
+      </div>
+    );
+  }
+
+  if (!office) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 p-6 text-center">
+        <p className="text-[var(--muted)]">{loadError || "تعذر تحميل المكتب"}</p>
+        <button type="button" className="btn-primary" onClick={() => void refresh()}>
+          <RefreshCw className="h-4 w-4" /> إعادة المحاولة
+        </button>
       </div>
     );
   }

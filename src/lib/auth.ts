@@ -4,6 +4,7 @@ import {
   requireTeamRole,
   type VerifiedIdentity,
 } from "../../cursor/identity";
+import { ensureOfficeDb } from "./prisma";
 
 export const privateNoStore = {
   "Cache-Control": "private, no-store",
@@ -11,7 +12,10 @@ export const privateNoStore = {
 
 /** Verified Cursor viewer, or a 401 Response to return as-is. */
 export async function requireAuth(request: Request) {
-  return requireIdentity(request);
+  const identity = await requireIdentity(request);
+  if (identity instanceof Response) return identity;
+  await ensureOfficeDb();
+  return identity;
 }
 
 function forbidden(message = "غير مصرح — عمليات التعديل للمدير فقط") {
@@ -57,7 +61,21 @@ export function isOwner(identity: VerifiedIdentity): boolean {
     return !(admin instanceof Response);
   }
 
-  return isConfiguredOwner(identity);
+  if (isConfiguredOwner(identity)) return true;
+
+  // Private apps: when APP_OWNER_* secrets are unset, any admitted signed-in
+  // person may operate (audience is already owner/invitees only).
+  const ownerConfigured =
+    !!process.env.APP_OWNER_SUB?.trim() || !!process.env.APP_OWNER_USER_ID?.trim();
+  if (
+    !ownerConfigured &&
+    identity.appVisibility === "private" &&
+    identity.kind === "person"
+  ) {
+    return true;
+  }
+
+  return false;
 }
 
 /**
@@ -67,6 +85,7 @@ export function isOwner(identity: VerifiedIdentity): boolean {
 export async function requireOwner(request: Request) {
   const identity = await requireIdentity(request);
   if (identity instanceof Response) return identity;
+  await ensureOfficeDb();
   if (!isOwner(identity)) return forbidden();
   return identity;
 }

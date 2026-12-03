@@ -1,5 +1,6 @@
 "use client";
 
+import { Component, type ReactNode, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import type { AgentDTO } from "@/lib/types";
 import OfficeScene from "./OfficeScene";
@@ -13,6 +14,20 @@ type Props = {
   onSelect: (id: string) => void;
 };
 
+class CanvasErrorBoundary extends Component<
+  { children: ReactNode; fallback: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (this.state.failed) return this.props.fallback;
+    return this.props.children;
+  }
+}
+
 export default function Office3DView({
   agents,
   selectedId,
@@ -21,6 +36,7 @@ export default function Office3DView({
   onSelect,
 }: Props) {
   const selected = agents.find((a) => a.id === selectedId);
+  const [webglFailed, setWebglFailed] = useState(false);
 
   return (
     <div className="relative h-full min-h-[420px] w-full overflow-hidden rounded-2xl border border-[var(--line)] bg-[#e8eef5]">
@@ -29,13 +45,26 @@ export default function Office3DView({
           اجتماع مباشر — الموظفون يتجمعون في غرفة الاجتماعات
         </div>
       )}
+      {webglFailed ? (
+        <div className="flex h-full min-h-[420px] items-center justify-center p-6 text-center text-sm text-slate-600">
+          تعذر تشغيل المحاكي ثلاثي الأبعاد في هذا المتصفح. استخدم تبويب لوحة التحكم.
+        </div>
+      ) : (
+      <CanvasErrorBoundary
+        fallback={
+          <div className="flex h-full min-h-[420px] items-center justify-center p-6 text-center text-sm text-slate-600">
+            تعذر تشغيل المحاكي ثلاثي الأبعاد في هذا المتصفح. استخدم تبويب لوحة التحكم.
+          </div>
+        }
+      >
       <Canvas
         dpr={1}
-        gl={{ antialias: false, powerPreference: "high-performance" }}
+        gl={{ antialias: false, powerPreference: "high-performance", failIfMajorPerformanceCaveat: false }}
         camera={{ position: [0, 18, 14], fov: 42, near: 0.1, far: 120 }}
         onCreated={({ gl }) => {
           gl.setClearColor("#e8eef5");
         }}
+        onError={() => setWebglFailed(true)}
       >
         <OfficeScene
           agents={agents}
@@ -44,6 +73,8 @@ export default function Office3DView({
           onSelect={onSelect}
         />
       </Canvas>
+      </CanvasErrorBoundary>
+      )}
 
       {/* DOM room labels */}
       <div className="pointer-events-none absolute inset-0">
