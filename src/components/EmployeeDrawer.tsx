@@ -17,6 +17,7 @@ export default function EmployeeDrawer({ agent, onClose }: Props) {
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
   const [tts, setTts] = useState(true);
+  const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
   const recRef = useRef<SpeechRecognition | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -29,6 +30,10 @@ export default function EmployeeDrawer({ agent, onClose }: Props) {
       .then((r) => r.json())
       .then((d) => setMessages(Array.isArray(d) ? d : d.messages || []))
       .catch(() => {});
+    fetch("/api/me")
+      .then((r) => r.json())
+      .then((d) => setAiConfigured(typeof d.aiConfigured === "boolean" ? d.aiConfigured : null))
+      .catch(() => setAiConfigured(null));
   }, [agent]);
 
   useEffect(() => {
@@ -137,6 +142,11 @@ export default function EmployeeDrawer({ agent, onClose }: Props) {
 
       {tab === "chat" ? (
         <>
+          {aiConfigured === false && (
+            <div className="border-b border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+              مفتاح AI غير ظاهر على الخادم — أعد حفظ الأسرار ثم انشر التحديث، أو تحقق من قيمة AI_API_KEY.
+            </div>
+          )}
           <div className="flex-1 space-y-2 overflow-y-auto p-3">
             {messages.map((m) => (
               <div
