@@ -1,14 +1,52 @@
 import OpenAI from "openai";
 
+export function isAiConfigured(): boolean {
+  return Boolean(process.env.AI_API_KEY?.trim());
+}
+
 function getClient(): OpenAI | null {
-  const key = process.env.AI_API_KEY?.trim();
-  if (!key) return null;
+  if (!isAiConfigured()) return null;
   return new OpenAI({
-    apiKey: key,
+    apiKey: process.env.AI_API_KEY!.trim(),
     baseURL:
-      process.env.AI_BASE_URL ||
+      process.env.AI_BASE_URL?.trim() ||
       "https://generativelanguage.googleapis.com/v1beta/openai/",
   });
+}
+
+function agentNameFromPrompt(systemPrompt: string): string {
+  const nameMatch = systemPrompt.match(/اسمك[:\s]+([^\n.،]+)/);
+  return nameMatch?.[1]?.trim() || "الموظف";
+}
+
+function offlineReply(
+  systemPrompt: string,
+  userMessage: string,
+  reason: "missing_key" | "api_error"
+): string {
+  const name = agentNameFromPrompt(systemPrompt);
+  const short = userMessage.slice(0, 80);
+  const hint =
+    reason === "missing_key"
+      ? "وضع تجريبي — مفتاح AI غير مضبوط على الخادم"
+      : "تعذر الاتصال بخدمة AI — تحقق من المفتاح والنموذج وAI_BASE_URL";
+  return `مرحباً، أنا ${name}. استلمت طلبك بخصوص «${short}». سأعمل عليه وفقاً لصلاحياتي وحواجز الأمان الخاصة بي، وسأوافيك بالتحديث قريباً. (${hint})`;
+}
+
+function errorDetail(err: unknown): string {
+  if (!err || typeof err !== "object") return String(err);
+  const e = err as {
+    message?: string;
+    status?: number;
+    code?: string;
+    error?: { message?: string };
+  };
+  const parts = [
+    e.status != null ? `status=${e.status}` : null,
+    e.code ? `code=${e.code}` : null,
+    e.error?.message || e.message || null,
+  ].filter(Boolean);
+  return parts.join(" ") || "unknown";
 }
 
 export async function chatCompletion(
@@ -18,10 +56,10 @@ export async function chatCompletion(
 ): Promise<string> {
   const client = getClient();
   if (!client) {
-    return mockReply(systemPrompt, userMessage);
+    return offlineReply(systemPrompt, userMessage, "missing_key");
   }
   try {
-    const model = process.env.AI_MODEL || "gemini-2.0-flash";
+    const model = process.env.AI_MODEL?.trim() || "gemini-2.0-flash";
     const res = await client.chat.completions.create({
       model,
       messages: [
@@ -32,17 +70,14 @@ export async function chatCompletion(
       temperature: 0.7,
       max_tokens: 600,
     });
-    return res.choices[0]?.message?.content?.trim() || mockReply(systemPrompt, userMessage);
-  } catch {
-    return mockReply(systemPrompt, userMessage);
+    const text = res.choices[0]?.message?.content?.trim();
+    if (text) return text;
+    console.error("[ai] empty completion for model", model);
+    return offlineReply(systemPrompt, userMessage, "api_error");
+  } catch (err) {
+    console.error("[ai] chatCompletion failed:", errorDetail(err));
+    return offlineReply(systemPrompt, userMessage, "api_error");
   }
-}
-
-function mockReply(systemPrompt: string, userMessage: string): string {
-  const nameMatch = systemPrompt.match(/اسمك[:\s]+([^\n.،]+)/);
-  const name = nameMatch?.[1]?.trim() || "الموظف";
-  const short = userMessage.slice(0, 80);
-  return `مرحباً، أنا ${name}. استلمت طلبك بخصوص «${short}». سأعمل عليه وفقاً لصلاحياتي وحواجز الأمان الخاصة بي، وسأوافيك بالتحديث قريباً. (وضع تجريبي بدون مفتاح AI)`;
 }
 
 export async function meetingBroadcast(
@@ -57,7 +92,7 @@ export async function meetingBroadcast(
     return `بصفتي ${role}، أؤكد جاهزية فريقي لموضوع «${topic}» وسأتابع التنفيذ فوراً.`;
   }
   try {
-    const model = process.env.AI_MODEL || "gemini-2.0-flash";
+    const model = process.env.AI_MODEL?.trim() || "gemini-2.0-flash";
     const res = await client.chat.completions.create({
       model,
       messages: [
@@ -68,7 +103,8 @@ export async function meetingBroadcast(
       max_tokens: 200,
     });
     return res.choices[0]?.message?.content?.trim() || `أتفق مع توجه الاجتماع بخصوص ${topic}.`;
-  } catch {
+  } catch (err) {
+    console.error("[ai] meetingBroadcast failed:", errorDetail(err));
     return `بصفتي ${role}، أؤكد جاهزية فريقي لموضوع «${topic}».`;
   }
 }
