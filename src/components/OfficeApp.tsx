@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Briefcase,
@@ -19,15 +18,7 @@ import EmployeeDrawer from "./EmployeeDrawer";
 import HireModal from "./HireModal";
 import MeetingModal from "./MeetingModal";
 import LiveMeetingPanel from "./LiveMeetingPanel";
-
-const Office3DView = dynamic(() => import("./office3d/Office3DView"), {
-  ssr: false,
-  loading: () => (
-    <div className="flex h-full min-h-[420px] items-center justify-center rounded-2xl border border-[var(--line)] bg-[#e8eef5] text-slate-600">
-      جاري تحميل المحاكي...
-    </div>
-  ),
-});
+import Office2DView from "./office2d/Office2DView";
 
 export default function OfficeApp() {
   const [tab, setTab] = useState<"panel" | "sim">("panel");
@@ -239,7 +230,7 @@ export default function OfficeApp() {
             />
           ) : (
             <AppErrorBoundary>
-              <Office3DView
+              <Office2DView
                 agents={office.agents}
                 selectedId={selectedId}
                 liveAttendeeIds={office.liveMeeting?.attendeeIds || []}
