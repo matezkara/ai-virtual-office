@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getOfficeState } from "@/lib/office";
-import { privateNoStore, requireAuth } from "@/lib/auth";
+import { isOwner, privateNoStore, requireAuth } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
   if (identity instanceof Response) return identity;
 
   try {
-    const state = await getOfficeState();
+    const state = await getOfficeState({ includeSecrets: isOwner(identity) });
     return NextResponse.json(state, { headers: privateNoStore });
   } catch (e) {
     console.error(e);

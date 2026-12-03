@@ -95,7 +95,7 @@ export async function POST(req: NextRequest) {
           content: `تم تكليفك بمرحلة «${s.stage}» من خط الأنابيب ${pipelineId}: ${s.title}`,
         },
       });
-      created.push(toTaskDTO(task));
+      created.push(toTaskDTO(task, { includeSecrets: true }));
     }
 
     return NextResponse.json(

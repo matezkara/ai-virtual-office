@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    return NextResponse.json(toAgentDTO(agent), { status: 201, headers: privateNoStore });
+    return NextResponse.json(toAgentDTO(agent, { includeSecrets: true }), { status: 201, headers: privateNoStore });
   } catch (e) {
     console.error(e);
     return NextResponse.json({ error: "فشل التعيين" }, { status: 500, headers: privateNoStore });

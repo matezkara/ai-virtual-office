@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { toAgentDTO } from "@/lib/office";
-import { privateNoStore, requireAuth } from "@/lib/auth";
+import { isOwner, privateNoStore, requireAuth } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -13,5 +13,9 @@ export async function GET(request: NextRequest) {
     include: { department: true },
     orderBy: { name: "asc" },
   });
-  return NextResponse.json(agents.map(toAgentDTO), { headers: privateNoStore });
+  const opts = { includeSecrets: isOwner(identity) };
+  return NextResponse.json(
+    agents.map((a) => toAgentDTO(a, opts)),
+    { headers: privateNoStore }
+  );
 }

@@ -21,7 +21,7 @@ function forbidden(message = "غير مصرح — عمليات التعديل ل
   );
 }
 
-function isConfiguredOwner(identity: VerifiedIdentity): boolean {
+export function isConfiguredOwner(identity: VerifiedIdentity): boolean {
   const ownerSub = process.env.APP_OWNER_SUB?.trim();
   const ownerUserId = process.env.APP_OWNER_USER_ID?.trim();
 
@@ -48,6 +48,18 @@ function isConfiguredOwner(identity: VerifiedIdentity): boolean {
   return false;
 }
 
+/** True when the viewer may mutate the shared office / spend AI. */
+export function isOwner(identity: VerifiedIdentity): boolean {
+  if (identity.simulated) return true;
+
+  if (identity.appVisibility === "team") {
+    const admin = requireTeamRole(identity, ["admin"]);
+    return !(admin instanceof Response);
+  }
+
+  return isConfiguredOwner(identity);
+}
+
 /**
  * Mutations (hire, approve, tasks, meetings, AI spend) require the app owner
  * or a team admin — not every public visitor who passes requireAuth.
@@ -55,20 +67,6 @@ function isConfiguredOwner(identity: VerifiedIdentity): boolean {
 export async function requireOwner(request: Request) {
   const identity = await requireIdentity(request);
   if (identity instanceof Response) return identity;
-
-  // Local preview: simulated viewer may mutate.
-  if (identity.simulated) return identity;
-
-  // Team-visibility apps: Cursor team admins only.
-  if (identity.appVisibility === "team") {
-    const admin = requireTeamRole(identity, ["admin"]);
-    if (admin instanceof Response) return forbidden();
-    return identity;
-  }
-
-  if (isConfiguredOwner(identity)) return identity;
-
-  // Private apps with no APP_OWNER_* yet: only the first claiming person becomes
-  // owner is intentionally NOT done here — configure APP_OWNER_USER_ID / APP_OWNER_SUB.
-  return forbidden();
+  if (!isOwner(identity)) return forbidden();
+  return identity;
 }

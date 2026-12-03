@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { toTaskDTO } from "@/lib/office";
-import { privateNoStore, requireAuth, requireOwner } from "@/lib/auth";
+import { isOwner, privateNoStore, requireAuth, requireOwner } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,11 @@ export async function GET(request: NextRequest) {
     include: { assignedTo: { include: { department: true } } },
     orderBy: { updatedAt: "desc" },
   });
-  return NextResponse.json(tasks.map(toTaskDTO), { headers: privateNoStore });
+  const opts = { includeSecrets: isOwner(identity) };
+  return NextResponse.json(
+    tasks.map((t) => toTaskDTO(t, opts)),
+    { headers: privateNoStore }
+  );
 }
 
 export async function POST(req: NextRequest) {
@@ -40,7 +44,7 @@ export async function POST(req: NextRequest) {
           data: { status: "ACTIVE" },
         });
       }
-      return NextResponse.json(toTaskDTO(updated), { headers: privateNoStore });
+      return NextResponse.json(toTaskDTO(updated, { includeSecrets: true }), { headers: privateNoStore });
     }
 
     if (action === "reject" && taskId) {
@@ -52,7 +56,7 @@ export async function POST(req: NextRequest) {
         },
         include: { assignedTo: { include: { department: true } } },
       });
-      return NextResponse.json(toTaskDTO(updated), { headers: privateNoStore });
+      return NextResponse.json(toTaskDTO(updated, { includeSecrets: true }), { headers: privateNoStore });
     }
 
     if (action === "handoff" && taskId) {
@@ -65,7 +69,7 @@ export async function POST(req: NextRequest) {
         },
         include: { assignedTo: { include: { department: true } } },
       });
-      return NextResponse.json(toTaskDTO(updated), { headers: privateNoStore });
+      return NextResponse.json(toTaskDTO(updated, { includeSecrets: true }), { headers: privateNoStore });
     }
 
     if (action === "submit_for_approval" && taskId) {
@@ -77,7 +81,7 @@ export async function POST(req: NextRequest) {
         },
         include: { assignedTo: { include: { department: true } } },
       });
-      return NextResponse.json(toTaskDTO(updated), { headers: privateNoStore });
+      return NextResponse.json(toTaskDTO(updated, { includeSecrets: true }), { headers: privateNoStore });
     }
 
     if (!title || !description) {
@@ -102,7 +106,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    return NextResponse.json(toTaskDTO(task), { status: 201, headers: privateNoStore });
+    return NextResponse.json(toTaskDTO(task, { includeSecrets: true }), { status: 201, headers: privateNoStore });
   } catch (e) {
     console.error(e);
     return NextResponse.json({ error: "فشل العملية" }, { status: 500, headers: privateNoStore });

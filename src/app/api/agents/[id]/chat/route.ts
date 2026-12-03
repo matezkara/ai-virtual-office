@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { chatCompletion } from "@/lib/ai";
-import { privateNoStore, requireAuth, requireOwner } from "@/lib/auth";
+import { privateNoStore, requireOwner } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +9,8 @@ export async function GET(
   req: NextRequest,
   { params }: { params: { id: string } }
 ) {
-  const identity = await requireAuth(req);
+  // CEO chat history is owner-only on a public app.
+  const identity = await requireOwner(req);
   if (identity instanceof Response) return identity;
 
   const messages = await prisma.message.findMany({

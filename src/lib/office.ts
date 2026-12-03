@@ -11,29 +11,33 @@ function parseJsonArray(raw: string): string[] {
   }
 }
 
-export function toAgentDTO(a: {
-  id: string;
-  name: string;
-  role: string;
-  avatar: string;
-  departmentId: string;
-  status: string;
-  systemPrompt: string;
-  guardrails: string;
-  skills: string;
-  tools: string;
-  reportsTo: string | null;
-  isDepartmentHead: boolean;
-  gender: string | null;
-  department?: {
+export function toAgentDTO(
+  a: {
     id: string;
     name: string;
-    code: string;
-    color: string;
-    description: string;
-    managerRole: string | null;
-  };
-}): AgentDTO {
+    role: string;
+    avatar: string;
+    departmentId: string;
+    status: string;
+    systemPrompt: string;
+    guardrails: string;
+    skills: string;
+    tools: string;
+    reportsTo: string | null;
+    isDepartmentHead: boolean;
+    gender: string | null;
+    department?: {
+      id: string;
+      name: string;
+      code: string;
+      color: string;
+      description: string;
+      managerRole: string | null;
+    };
+  },
+  opts: { includeSecrets?: boolean } = {}
+): AgentDTO {
+  const includeSecrets = opts.includeSecrets === true;
   return {
     id: a.id,
     name: a.name,
@@ -41,8 +45,9 @@ export function toAgentDTO(a: {
     avatar: a.avatar,
     departmentId: a.departmentId,
     status: a.status as AgentDTO["status"],
-    systemPrompt: a.systemPrompt,
-    guardrails: a.guardrails,
+    // Prompts/guardrails stay server-side unless the app owner is reading.
+    systemPrompt: includeSecrets ? a.systemPrompt : "",
+    guardrails: includeSecrets ? a.guardrails : "",
     skills: parseJsonArray(a.skills),
     tools: parseJsonArray(a.tools),
     reportsTo: a.reportsTo,
@@ -79,21 +84,25 @@ export function toDeptDTO(d: {
   };
 }
 
-export function toTaskDTO(t: {
-  id: string;
-  title: string;
-  description: string;
-  assignedToId: string | null;
-  createdBy: string;
-  status: string;
-  deliverable: string | null;
-  approvalNote: string | null;
-  pipelineId: string | null;
-  stage: string | null;
-  createdAt: Date;
-  updatedAt: Date;
-  assignedTo?: Parameters<typeof toAgentDTO>[0] | null;
-}): TaskDTO {
+export function toTaskDTO(
+  t: {
+    id: string;
+    title: string;
+    description: string;
+    assignedToId: string | null;
+    createdBy: string;
+    status: string;
+    deliverable: string | null;
+    approvalNote: string | null;
+    pipelineId: string | null;
+    stage: string | null;
+    createdAt: Date;
+    updatedAt: Date;
+    assignedTo?: Parameters<typeof toAgentDTO>[0] | null;
+  },
+  opts: { includeSecrets?: boolean } = {}
+): TaskDTO {
+  const includeSecrets = opts.includeSecrets === true;
   return {
     id: t.id,
     title: t.title,
@@ -101,13 +110,13 @@ export function toTaskDTO(t: {
     assignedToId: t.assignedToId,
     createdBy: t.createdBy,
     status: t.status as TaskDTO["status"],
-    deliverable: t.deliverable,
-    approvalNote: t.approvalNote,
+    deliverable: includeSecrets ? t.deliverable : null,
+    approvalNote: includeSecrets ? t.approvalNote : null,
     pipelineId: t.pipelineId,
     stage: t.stage,
     createdAt: t.createdAt.toISOString(),
     updatedAt: t.updatedAt.toISOString(),
-    assignedTo: t.assignedTo ? toAgentDTO(t.assignedTo) : null,
+    assignedTo: t.assignedTo ? toAgentDTO(t.assignedTo, opts) : null,
   };
 }
 
@@ -138,7 +147,9 @@ export function computeKPI(
   };
 }
 
-export async function getOfficeState(): Promise<OfficeState> {
+export async function getOfficeState(
+  opts: { includeSecrets?: boolean } = {}
+): Promise<OfficeState> {
   const [departments, agents, tasks] = await Promise.all([
     prisma.department.findMany({ orderBy: { name: "asc" } }),
     prisma.agent.findMany({ include: { department: true }, orderBy: { name: "asc" } }),
@@ -148,8 +159,8 @@ export async function getOfficeState(): Promise<OfficeState> {
     }),
   ]);
 
-  const agentDTOs = agents.map(toAgentDTO);
-  const taskDTOs = tasks.map(toTaskDTO);
+  const agentDTOs = agents.map((a) => toAgentDTO(a, opts));
+  const taskDTOs = tasks.map((t) => toTaskDTO(t, opts));
 
   return {
     departments: departments.map(toDeptDTO),

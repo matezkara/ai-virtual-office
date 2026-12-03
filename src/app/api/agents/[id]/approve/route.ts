@@ -66,7 +66,7 @@ export async function POST(
       },
     });
 
-    return NextResponse.json(toAgentDTO(activated), { headers: privateNoStore });
+    return NextResponse.json(toAgentDTO(activated, { includeSecrets: true }), { headers: privateNoStore });
   } catch (e) {
     console.error(e);
     return NextResponse.json({ error: "فشلت الموافقة" }, { status: 500, headers: privateNoStore });
