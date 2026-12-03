@@ -5,7 +5,9 @@ function getClient(): OpenAI | null {
   if (!key) return null;
   return new OpenAI({
     apiKey: key,
-    baseURL: process.env.AI_BASE_URL || "https://api.openai.com/v1",
+    baseURL:
+      process.env.AI_BASE_URL ||
+      "https://generativelanguage.googleapis.com/v1beta/openai/",
   });
 }
 
@@ -19,7 +21,7 @@ export async function chatCompletion(
     return mockReply(systemPrompt, userMessage);
   }
   try {
-    const model = process.env.AI_MODEL || "gpt-4o-mini";
+    const model = process.env.AI_MODEL || "gemini-2.0-flash";
     const res = await client.chat.completions.create({
       model,
       messages: [
@@ -55,7 +57,7 @@ export async function meetingBroadcast(
     return `بصفتي ${role}، أؤكد جاهزية فريقي لموضوع «${topic}» وسأتابع التنفيذ فوراً.`;
   }
   try {
-    const model = process.env.AI_MODEL || "gpt-4o-mini";
+    const model = process.env.AI_MODEL || "gemini-2.0-flash";
     const res = await client.chat.completions.create({
       model,
       messages: [
