@@ -13,6 +13,7 @@ import {
   Workflow,
 } from "lucide-react";
 import type { AgentDTO, OfficeState } from "@/lib/types";
+import AppErrorBoundary from "./AppErrorBoundary";
 import FloorPlan from "./FloorPlan";
 import EmployeeDrawer from "./EmployeeDrawer";
 import HireModal from "./HireModal";
@@ -48,36 +49,43 @@ export default function OfficeApp() {
         signal: ctrl.signal,
       });
       const data = await res.json().catch(() => null);
-      if (
-        !res.ok ||
-        !data ||
-        !Array.isArray(data.agents) ||
-        !Array.isArray(data.departments) ||
-        !Array.isArray(data.tasks) ||
-        !data.kpi
-      ) {
-        setOffice(null);
-        setLoadError(
-          typeof data?.error === "string"
-            ? data.error
-            : res.status === 401
-              ? "يلزم تسجيل الدخول لعرض المكتب"
-              : res.status === 503
-                ? "قاعدة البيانات غير جاهزة — أعد المحاولة"
-                : "تعذر تحميل بيانات المكتب"
-        );
+      const valid =
+        res.ok &&
+        data &&
+        Array.isArray(data.agents) &&
+        Array.isArray(data.departments) &&
+        Array.isArray(data.tasks) &&
+        data.kpi &&
+        typeof data.kpi === "object";
+      if (!valid) {
+        setOffice((prev) => {
+          if (prev) return prev;
+          setLoadError(
+            typeof data?.error === "string"
+              ? data.error
+              : res.status === 401
+                ? "يلزم تسجيل الدخول لعرض المكتب"
+                : res.status === 503
+                  ? "قاعدة البيانات غير جاهزة — أعد المحاولة"
+                  : "تعذر تحميل بيانات المكتب"
+          );
+          return null;
+        });
         return;
       }
       setLoadError(null);
       setOffice(data as OfficeState);
       if (data.liveMeeting?.active) setLivePanelOpen(true);
     } catch (e) {
-      setOffice(null);
-      setLoadError(
-        e instanceof DOMException && e.name === "AbortError"
-          ? "انتهت مهلة التحميل — أعد المحاولة"
-          : "تعذر الاتصال بالخادم"
-      );
+      setOffice((prev) => {
+        if (prev) return prev;
+        setLoadError(
+          e instanceof DOMException && e.name === "AbortError"
+            ? "انتهت مهلة التحميل — أعد المحاولة"
+            : "تعذر الاتصال بالخادم"
+        );
+        return null;
+      });
     } finally {
       clearTimeout(timer);
       setLoading(false);
@@ -230,13 +238,15 @@ export default function OfficeApp() {
               onSelect={setSelectedId}
             />
           ) : (
-            <Office3DView
-              agents={office.agents}
-              selectedId={selectedId}
-              liveAttendeeIds={office.liveMeeting?.attendeeIds || []}
-              liveActive={!!office.liveMeeting?.active}
-              onSelect={setSelectedId}
-            />
+            <AppErrorBoundary>
+              <Office3DView
+                agents={office.agents}
+                selectedId={selectedId}
+                liveAttendeeIds={office.liveMeeting?.attendeeIds || []}
+                liveActive={!!office.liveMeeting?.active}
+                onSelect={setSelectedId}
+              />
+            </AppErrorBoundary>
           )}
         </section>
 
