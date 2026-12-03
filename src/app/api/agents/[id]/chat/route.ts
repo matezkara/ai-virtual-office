@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { chatCompletion } from "@/lib/ai";
-import { privateNoStore, requireAuth } from "@/lib/auth";
+import { privateNoStore, requireAuth, requireOwner } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +33,7 @@ export async function POST(
   req: NextRequest,
   { params }: { params: { id: string } }
 ) {
-  const identity = await requireAuth(req);
+  const identity = await requireOwner(req);
   if (identity instanceof Response) return identity;
 
   try {

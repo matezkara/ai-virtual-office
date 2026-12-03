@@ -7,7 +7,7 @@ import {
   getLiveMeeting,
   startLiveMeeting,
 } from "@/lib/liveMeeting";
-import { privateNoStore, requireAuth } from "@/lib/auth";
+import { privateNoStore, requireAuth, requireOwner } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const identity = await requireAuth(req);
+  const identity = await requireOwner(req);
   if (identity instanceof Response) return identity;
 
   try {

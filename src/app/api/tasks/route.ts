@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { toTaskDTO } from "@/lib/office";
-import { privateNoStore, requireAuth } from "@/lib/auth";
+import { privateNoStore, requireAuth, requireOwner } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const identity = await requireAuth(req);
+  const identity = await requireOwner(req);
   if (identity instanceof Response) return identity;
 
   try {
