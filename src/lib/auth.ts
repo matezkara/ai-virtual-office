@@ -14,7 +14,15 @@ export const privateNoStore = {
 export async function requireAuth(request: Request) {
   const identity = await requireIdentity(request);
   if (identity instanceof Response) return identity;
-  await ensureOfficeDb();
+  try {
+    await ensureOfficeDb();
+  } catch (e) {
+    console.error("ensureOfficeDb", e);
+    return NextResponse.json(
+      { error: "قاعدة البيانات غير جاهزة" },
+      { status: 503, headers: privateNoStore }
+    );
+  }
   return identity;
 }
 
@@ -83,9 +91,8 @@ export function isOwner(identity: VerifiedIdentity): boolean {
  * or a team admin — not every public visitor who passes requireAuth.
  */
 export async function requireOwner(request: Request) {
-  const identity = await requireIdentity(request);
+  const identity = await requireAuth(request);
   if (identity instanceof Response) return identity;
-  await ensureOfficeDb();
   if (!isOwner(identity)) return forbidden();
   return identity;
 }

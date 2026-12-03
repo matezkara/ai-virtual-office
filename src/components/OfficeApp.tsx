@@ -40,9 +40,14 @@ export default function OfficeApp() {
   const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(async () => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15_000);
     try {
-      const res = await fetch("/api/office", { cache: "no-store" });
-      const data = await res.json();
+      const res = await fetch("/api/office", {
+        cache: "no-store",
+        signal: ctrl.signal,
+      });
+      const data = await res.json().catch(() => null);
       if (
         !res.ok ||
         !data ||
@@ -57,17 +62,24 @@ export default function OfficeApp() {
             ? data.error
             : res.status === 401
               ? "يلزم تسجيل الدخول لعرض المكتب"
-              : "تعذر تحميل بيانات المكتب"
+              : res.status === 503
+                ? "قاعدة البيانات غير جاهزة — أعد المحاولة"
+                : "تعذر تحميل بيانات المكتب"
         );
         return;
       }
       setLoadError(null);
       setOffice(data as OfficeState);
       if (data.liveMeeting?.active) setLivePanelOpen(true);
-    } catch {
+    } catch (e) {
       setOffice(null);
-      setLoadError("تعذر الاتصال بالخادم");
+      setLoadError(
+        e instanceof DOMException && e.name === "AbortError"
+          ? "انتهت مهلة التحميل — أعد المحاولة"
+          : "تعذر الاتصال بالخادم"
+      );
     } finally {
+      clearTimeout(timer);
       setLoading(false);
     }
   }, []);
