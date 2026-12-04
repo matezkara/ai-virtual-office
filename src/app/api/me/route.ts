@@ -1,16 +1,32 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getIdentity } from "../../../../cursor/identity";
 import { isAiConfigured } from "@/lib/ai";
-import { privateNoStore, requireAuth } from "@/lib/auth";
+import { privateNoStore } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-/** Current Cursor viewer ids only — no email/name/token. */
+/** Current Cursor viewer ids only — no email/name/token. Anonymous → nulls. */
 export async function GET(request: NextRequest) {
-  const identity = await requireAuth(request);
-  if (identity instanceof Response) return identity;
+  const identity = await getIdentity(request);
 
-  const body: { sub: string; userId?: number; aiConfigured: boolean } = {
+  if (!identity.verified) {
+    return NextResponse.json(
+      {
+        sub: null,
+        userId: null,
+        aiConfigured: isAiConfigured(),
+      },
+      { headers: privateNoStore }
+    );
+  }
+
+  const body: {
+    sub: string;
+    userId: number | null;
+    aiConfigured: boolean;
+  } = {
     sub: identity.sub,
+    userId: null,
     aiConfigured: isAiConfigured(),
   };
 

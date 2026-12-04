@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import {
-  requireIdentity,
+  getIdentity,
   requireTeamRole,
   type VerifiedIdentity,
 } from "../../cursor/identity";
@@ -10,10 +10,24 @@ export const privateNoStore = {
   "Cache-Control": "private, no-store",
 } as const;
 
-/** Verified Cursor viewer, or a 401 Response to return as-is. */
-export async function requireAuth(request: Request) {
-  const identity = await requireIdentity(request);
-  if (identity instanceof Response) return identity;
+/** Verified Cursor viewer when present; null for anonymous public visitors. */
+export type AuthViewer = VerifiedIdentity | null;
+
+function ownerSecretsConfigured(): boolean {
+  return (
+    !!process.env.APP_OWNER_SUB?.trim() ||
+    !!process.env.APP_OWNER_USER_ID?.trim()
+  );
+}
+
+/**
+ * Optional Cursor viewer + DB ready, or a Response to return as-is.
+ * Missing Cursor identity is allowed (returns null) so a public deploy
+ * works without Cursor sign-in.
+ */
+export async function requireAuth(request: Request): Promise<AuthViewer | Response> {
+  const identity = await getIdentity(request);
+  const viewer: AuthViewer = identity.verified ? identity : null;
   try {
     await ensureOfficeDb();
   } catch (e) {
@@ -23,7 +37,7 @@ export async function requireAuth(request: Request) {
       { status: 503, headers: privateNoStore }
     );
   }
-  return identity;
+  return viewer;
 }
 
 function forbidden(message = "غير مصرح — عمليات التعديل للمدير فقط") {
@@ -61,36 +75,29 @@ export function isConfiguredOwner(identity: VerifiedIdentity): boolean {
 }
 
 /** True when the viewer may mutate the shared office / spend AI. */
-export function isOwner(identity: VerifiedIdentity): boolean {
-  if (identity.simulated) return true;
+export function isOwner(identity: AuthViewer): boolean {
+  if (identity?.simulated) return true;
+
+  // When APP_OWNER_* are unset, do not lock a public deploy behind Cursor
+  // identity — allow reads and mutations for everyone (including anonymous).
+  if (!ownerSecretsConfigured()) return true;
+
+  if (!identity) return false;
 
   if (identity.appVisibility === "team") {
     const admin = requireTeamRole(identity, ["admin"]);
     return !(admin instanceof Response);
   }
 
-  if (isConfiguredOwner(identity)) return true;
-
-  // Private apps: when APP_OWNER_* secrets are unset, any admitted signed-in
-  // person may operate (audience is already owner/invitees only).
-  const ownerConfigured =
-    !!process.env.APP_OWNER_SUB?.trim() || !!process.env.APP_OWNER_USER_ID?.trim();
-  if (
-    !ownerConfigured &&
-    identity.appVisibility === "private" &&
-    identity.kind === "person"
-  ) {
-    return true;
-  }
-
-  return false;
+  return isConfiguredOwner(identity);
 }
 
 /**
- * Mutations (hire, approve, tasks, meetings, AI spend) require the app owner
- * or a team admin — not every public visitor who passes requireAuth.
+ * Mutations (hire, approve, tasks, meetings, AI spend).
+ * Owner check applies only when APP_OWNER_SUB / APP_OWNER_USER_ID are set;
+ * otherwise anyone may mutate (public open mode).
  */
-export async function requireOwner(request: Request) {
+export async function requireOwner(request: Request): Promise<AuthViewer | Response> {
   const identity = await requireAuth(request);
   if (identity instanceof Response) return identity;
   if (!isOwner(identity)) return forbidden();
