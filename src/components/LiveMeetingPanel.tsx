@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Send, Volume2, X } from "lucide-react";
 import type { LiveMeetingState } from "@/lib/types";
-import { speakArabic } from "@/lib/gender";
+import { speakAsAgent, warmVoices } from "@/lib/voice";
 
 type Props = {
   live: LiveMeetingState;
@@ -18,6 +18,10 @@ export default function LiveMeetingPanel({ live, onClose, onRefresh }: Props) {
   const [tts, setTts] = useState(true);
   const bottomRef = useRef<HTMLDivElement>(null);
   const recRef = useRef<SpeechRecognition | null>(null);
+
+  useEffect(() => {
+    warmVoices();
+  }, []);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -42,7 +46,12 @@ export default function LiveMeetingPanel({ live, onClose, onRefresh }: Props) {
       }
       const msgs = data?.live?.messages || [];
       const lastAgent = [...msgs].reverse().find((m: { sender: string }) => m.sender === "AGENT");
-      if (lastAgent?.content && tts) speakArabic(lastAgent.content, null, lastAgent.agentName);
+      if (lastAgent?.content && tts) {
+        speakAsAgent(lastAgent.content, {
+          agentId: lastAgent.agentId || lastAgent.agentName || "live",
+          name: lastAgent.agentName,
+        });
+      }
       onRefresh();
     } finally {
       setLoading(false);
