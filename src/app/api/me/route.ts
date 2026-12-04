@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getIdentity } from "../../../../cursor/identity";
-import { cleanAiSecret, isAiConfigured } from "@/lib/ai";
+import { cleanAiSecret, DEFAULT_AI_MODEL, isAiConfigured } from "@/lib/ai";
 import { privateNoStore } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
     sub: null,
     userId: null,
     aiConfigured: isAiConfigured(),
-    aiModel: cleanAiSecret(process.env.AI_MODEL) || null,
+    aiModel: cleanAiSecret(process.env.AI_MODEL) || DEFAULT_AI_MODEL,
     writeConfigured: true,
     canWrite: identity.verified === true,
   };
