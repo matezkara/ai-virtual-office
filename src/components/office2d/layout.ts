@@ -1,3 +1,5 @@
+import { motionPhase, type MotionPhase } from "@/lib/schedule";
+
 export type Vec2 = { x: number; z: number };
 
 export const CORRIDOR_X = 0;
@@ -6,73 +8,92 @@ export const ROOMS: Record<
   string,
   { label: string; x: number; z: number; w: number; d: number; color: string }
 > = {
-  EXEC_HR: { label: "الإدارة العامة والموارد البشرية", x: -7.5, z: -5.5, w: 7, d: 5.5, color: "#1e5a8a" },
-  MARKETING: { label: "إدارة التسويق والعلاقات", x: 7.5, z: -5.5, w: 7, d: 5.5, color: "#c45c26" },
-  INTEL: { label: "فريق التحليل وجمع المعلومات", x: -7.5, z: 1.5, w: 7, d: 5, color: "#2d6a4f" },
-  CREATIVE: { label: "فريق التصميم والمونتاج", x: 7.5, z: 1.5, w: 7, d: 5, color: "#7b2d8e" },
-  FINANCE: { label: "قسم الحسابات والمتابعة", x: -7.5, z: 8, w: 7, d: 4.5, color: "#8b6914" },
-  MEETING: { label: "غرفة الاجتماعات", x: 3.5, z: 8.2, w: 5.5, d: 4.2, color: "#334155" },
-  LOUNGE: { label: "غرفة استراحة", x: 8.8, z: 8.2, w: 3.2, d: 4.2, color: "#475569" },
-  KITCHEN: { label: "مطبخ", x: -1.8, z: 9.2, w: 2.6, d: 2.4, color: "#64748b" },
-  BATH: { label: "حمام", x: -1.8, z: 6.6, w: 2.6, d: 2, color: "#64748b" },
+  EXEC_HR: { label: "الإدارة والموارد", x: -8.2, z: -6.2, w: 5.8, d: 4.2, color: "#1e5a8a" },
+  MARKETING: { label: "التسويق", x: -2.6, z: -6.2, w: 4.2, d: 4.2, color: "#c45c26" },
+  COMMS: { label: "العلاقات والتواصل", x: 3.2, z: -6.2, w: 4.4, d: 4.2, color: "#0369a1" },
+  RECEPTION: { label: "الاستقبال", x: 8.5, z: -6.2, w: 4.2, d: 4.2, color: "#4c1d95" },
+  INTEL: { label: "التحليل", x: -8.2, z: -0.6, w: 5.8, d: 4.0, color: "#2d6a4f" },
+  CREATIVE: { label: "التصميم", x: -2.2, z: -0.6, w: 4.6, d: 4.0, color: "#7b2d8e" },
+  LEGAL: { label: "الشؤون القانونية", x: 3.6, z: -0.6, w: 4.2, d: 4.0, color: "#0f766e" },
+  QUALITY: { label: "الجودة", x: 8.5, z: -0.6, w: 4.2, d: 4.0, color: "#b45309" },
+  FINANCE: { label: "الحسابات", x: -8.2, z: 5.2, w: 5.8, d: 4.0, color: "#8b6914" },
+  MEETING: { label: "غرفة الاجتماعات", x: 1.2, z: 5.4, w: 5.8, d: 4.2, color: "#334155" },
+  LOUNGE: { label: "استراحة", x: 7.2, z: 5.4, w: 3.6, d: 4.2, color: "#475569" },
+  KITCHEN: { label: "مطبخ", x: 10.6, z: 4.4, w: 2.2, d: 2.2, color: "#64748b" },
+  BATH: { label: "حمام", x: 10.6, z: 6.8, w: 2.2, d: 2.0, color: "#64748b" },
 };
 
 /** Desk slots keyed by agent name (seed-stable). */
 export const DESKS: Record<string, Vec2> = {
-  كريم: { x: -9.2, z: -6.8 },
-  ليلى: { x: -7.5, z: -6.8 },
-  نور: { x: -5.8, z: -6.8 },
-  طارق: { x: 5.8, z: -6.8 },
-  منى: { x: 7.5, z: -6.8 },
-  سارة: { x: 9.2, z: -6.8 },
-  "د.زياد": { x: -9.2, z: 0.2 },
-  رنا: { x: -7.5, z: 0.2 },
-  فهد: { x: -5.8, z: 0.2 },
-  آدم: { x: 5.8, z: 0.2 },
-  مريم: { x: 7.5, z: 0.2 },
-  عمر: { x: 9.2, z: 0.2 },
-  هشام: { x: -9.2, z: 7.2 },
-  سامي: { x: -7.5, z: 7.2 },
-  ندى: { x: -5.8, z: 7.2 },
+  كريم: { x: -9.5, z: -7.0 },
+  ليلى: { x: -8.2, z: -7.0 },
+  نور: { x: -6.9, z: -7.0 },
+  طارق: { x: -3.6, z: -7.0 },
+  منى: { x: -2.6, z: -7.0 },
+  سارة: { x: -1.6, z: -7.0 },
+  لينا: { x: 2.2, z: -7.0 },
+  ماجد: { x: 4.0, z: -7.0 },
+  دانة: { x: 7.5, z: -7.0 },
+  باسم: { x: 8.5, z: -7.0 },
+  ريم: { x: 9.5, z: -7.0 },
+  "د.زياد": { x: -9.5, z: -1.4 },
+  رنا: { x: -8.2, z: -1.4 },
+  فهد: { x: -6.9, z: -1.4 },
+  آدم: { x: -3.4, z: -1.4 },
+  مريم: { x: -2.2, z: -1.4 },
+  عمر: { x: -1.0, z: -1.4 },
+  ياسر: { x: 2.6, z: -1.4 },
+  هند: { x: 4.4, z: -1.4 },
+  سلمى: { x: 7.5, z: -1.4 },
+  زياد: { x: 9.2, z: -1.4 },
+  هشام: { x: -9.5, z: 4.4 },
+  سامي: { x: -8.2, z: 4.4 },
+  ندى: { x: -6.9, z: 4.4 },
 };
 
 export const LOUNGE_SPOTS: Vec2[] = [
-  { x: 8.2, z: 7.5 },
-  { x: 9.4, z: 7.5 },
-  { x: 8.2, z: 8.8 },
-  { x: 9.4, z: 8.8 },
+  { x: 6.4, z: 4.6 },
+  { x: 7.6, z: 4.6 },
+  { x: 6.4, z: 6.0 },
+  { x: 7.6, z: 6.0 },
+  { x: 8.4, z: 5.2 },
+];
+
+/** Off-shift idle spots near reception / lounge edges */
+export const IDLE_SPOTS: Vec2[] = [
+  { x: 8.0, z: -8.4 },
+  { x: 9.2, z: -8.4 },
+  { x: 6.8, z: 7.0 },
+  { x: -0.6, z: 7.2 },
 ];
 
 export const MEETING_SEATS: Vec2[] = (() => {
   const seats: Vec2[] = [];
-  const cx = 3.5;
-  const cz = 8.2;
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    seats.push({ x: cx + Math.cos(a) * 1.55, z: cz + Math.sin(a) * 1.1 });
+  const cx = 1.2;
+  const cz = 5.4;
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    seats.push({ x: cx + Math.cos(a) * 1.7, z: cz + Math.sin(a) * 1.2 });
   }
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-    seats.push({ x: cx + Math.cos(a) * 2.2, z: cz + Math.sin(a) * 1.55 });
+    seats.push({ x: cx + Math.cos(a) * 2.4, z: cz + Math.sin(a) * 1.7 });
   }
   return seats;
 })();
 
-export const RECEPTION: Vec2 = { x: 0, z: -9.2 };
+export const RECEPTION: Vec2 = { x: 8.5, z: -8.5 };
 
 /** Axis-aligned corridor path: desk → corridor → target corridor → target */
 export function buildPath(from: Vec2, to: Vec2): Vec2[] {
   const path: Vec2[] = [{ ...from }];
   if (Math.abs(from.x - to.x) < 0.15 && Math.abs(from.z - to.z) < 0.15) return path;
-  // exit to corridor
   if (Math.abs(from.x - CORRIDOR_X) > 0.2) {
     path.push({ x: CORRIDOR_X, z: from.z });
   }
-  // travel along corridor
   if (Math.abs(from.z - to.z) > 0.2) {
     path.push({ x: CORRIDOR_X, z: to.z });
   }
-  // enter target
   if (Math.abs(to.x - CORRIDOR_X) > 0.2) {
     path.push({ ...to });
   } else if (path[path.length - 1].z !== to.z || path[path.length - 1].x !== to.x) {
@@ -81,25 +102,26 @@ export function buildPath(from: Vec2, to: Vec2): Vec2[] {
   return path;
 }
 
-export type AgentPhase = "desk" | "break" | "meeting" | "pending" | "training";
+export type AgentPhase = MotionPhase;
 
 export function agentPhase(
   status: string,
   inLiveMeeting: boolean,
   nowMs: number,
-  agentId: string
+  agentId: string,
+  shiftStart = 0,
+  shiftEnd = 24,
+  hasOpenTask = false
 ): AgentPhase {
-  if (inLiveMeeting) return "meeting";
-  if (status === "PENDING_APPROVAL") return "pending";
-  if (status === "TRAINING") return "training";
-  if (status === "BUSY") return "desk";
-  // ACTIVE: rare breaks (~every 90s, ~12s duration), deterministic per agent
-  const hash = hashId(agentId);
-  const cycle = 90000;
-  const offset = (hash * 7919) % cycle;
-  const t = (nowMs + offset) % cycle;
-  if (t < 12000) return "break";
-  return "desk";
+  return motionPhase({
+    status,
+    inLiveMeeting,
+    nowMs,
+    agentId,
+    shiftStart,
+    shiftEnd,
+    hasOpenTask,
+  });
 }
 
 function hashId(id: string): number {
@@ -114,4 +136,8 @@ export function deskFor(name: string): Vec2 {
 
 export function loungeFor(agentId: string): Vec2 {
   return LOUNGE_SPOTS[hashId(agentId) % LOUNGE_SPOTS.length];
+}
+
+export function idleFor(agentId: string): Vec2 {
+  return IDLE_SPOTS[hashId(agentId) % IDLE_SPOTS.length];
 }

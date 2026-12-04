@@ -63,12 +63,34 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    const transcript = responses.map((r) => ({
+      sender: "AGENT",
+      agentId: r.agentId,
+      agentName: r.name,
+      content: r.content,
+      createdAt: new Date().toISOString(),
+    }));
+    await prisma.meetingTranscript.create({
+      data: {
+        topic,
+        mode: meetingMode,
+        attendeeIds: JSON.stringify(agents.map((a) => a.id)),
+        transcript: JSON.stringify(transcript),
+      },
+    });
+
     return NextResponse.json(
       {
         mode: meetingMode,
         topic,
         attendees: agents.map((a) => ({ id: a.id, name: a.name, role: a.role })),
         responses,
+        transcript: responses.map((r) => ({
+          name: r.name,
+          agentName: r.name,
+          text: r.content,
+          content: r.content,
+        })),
       },
       { headers: privateNoStore }
     );

@@ -13,6 +13,8 @@ export type TaskStatus =
 
 export type MessageSender = "CEO" | "AGENT" | "SYSTEM";
 
+export type OfficeRole = "admin" | "reception" | "dept";
+
 export interface DepartmentDTO {
   id: string;
   name: string;
@@ -36,6 +38,11 @@ export interface AgentDTO {
   reportsTo: string | null;
   isDepartmentHead: boolean;
   gender: string | null;
+  xp: number;
+  level: number;
+  officeRole: OfficeRole;
+  shiftStart: number;
+  shiftEnd: number;
   department?: DepartmentDTO;
 }
 
@@ -72,6 +79,22 @@ export interface OfficeKPI {
   awaitingCeo: number;
   heads: number;
   completionRate: number;
+  receptionOpen: number;
+}
+
+export interface ReceptionRequestDTO {
+  id: string;
+  channel: string;
+  externalId: string | null;
+  senderName: string | null;
+  senderRef: string | null;
+  subject: string;
+  body: string;
+  status: string;
+  assignedTo: string | null;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface OfficeState {
@@ -80,6 +103,19 @@ export interface OfficeState {
   tasks: TaskDTO[];
   kpi: OfficeKPI;
   liveMeeting: LiveMeetingState | null;
+  reception: ReceptionRequestDTO[];
+  orgChart: OrgNode[];
+}
+
+export interface OrgNode {
+  id: string;
+  name: string;
+  role: string;
+  reportsTo: string | null;
+  departmentCode: string | null;
+  isDepartmentHead: boolean;
+  level: number;
+  officeRole: OfficeRole;
 }
 
 export interface LiveMeetingState {

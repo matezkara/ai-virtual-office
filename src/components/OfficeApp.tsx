@@ -4,20 +4,29 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Briefcase,
   CheckCircle2,
+  GitBranch,
+  Inbox,
   KeyRound,
   LayoutDashboard,
   Loader2,
   Megaphone,
   RefreshCw,
+  Shield,
   Users,
   Workflow,
 } from "lucide-react";
-import type { AgentDTO, OfficeState } from "@/lib/types";
+import type { AgentDTO, OfficeRole, OfficeState } from "@/lib/types";
 import {
   getWriteToken,
   setWriteToken,
   writeAuthHeaders,
 } from "@/lib/writeToken";
+import {
+  canDo,
+  getPanelRole,
+  setPanelRole,
+  ROLE_LABELS,
+} from "@/lib/permissions";
 import AppErrorBoundary from "./AppErrorBoundary";
 import FloorPlan from "./FloorPlan";
 import EmployeeDrawer from "./EmployeeDrawer";
@@ -25,9 +34,13 @@ import HireModal from "./HireModal";
 import MeetingModal from "./MeetingModal";
 import LiveMeetingPanel from "./LiveMeetingPanel";
 import Office2DView from "./office2d/Office2DView";
+import OrgChart from "./OrgChart";
+import ReceptionQueue from "./ReceptionQueue";
+
+type Tab = "panel" | "sim" | "org" | "reception";
 
 export default function OfficeApp() {
-  const [tab, setTab] = useState<"panel" | "sim">("panel");
+  const [tab, setTab] = useState<Tab>("panel");
   const [office, setOffice] = useState<OfficeState | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -40,9 +53,11 @@ export default function OfficeApp() {
   const [canWrite, setCanWrite] = useState(false);
   const [writeConfigured, setWriteConfigured] = useState(true);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [panelRole, setPanelRoleState] = useState<OfficeRole>("admin");
 
   useEffect(() => {
     setWriteTokenInput(getWriteToken());
+    setPanelRoleState(getPanelRole());
   }, []);
 
   const refreshWriteStatus = useCallback(async () => {
@@ -127,11 +142,22 @@ export default function OfficeApp() {
   const awaiting = office?.tasks.filter((t) => t.status === "AWAITING_CEO_APPROVAL") || [];
   const pendingHires = office?.agents.filter((a) => a.status === "PENDING_APPROVAL") || [];
 
+  const allowHire = canWrite && canDo(panelRole, "hire");
+  const allowApprove = canWrite && canDo(panelRole, "approve");
+  const allowPipeline = canWrite && canDo(panelRole, "pipeline");
+  const allowMeeting = canWrite && canDo(panelRole, "meeting");
+  const allowReception = canWrite && canDo(panelRole, "reception");
+
   function saveWriteToken() {
     setWriteToken(writeTokenInput);
     setActionError(null);
     void refreshWriteStatus();
     void refresh();
+  }
+
+  function changeRole(role: OfficeRole) {
+    setPanelRole(role);
+    setPanelRoleState(role);
   }
 
   async function mutate(label: string, run: () => Promise<Response>) {
@@ -153,6 +179,10 @@ export default function OfficeApp() {
   }
 
   async function approveHire(id: string) {
+    if (!allowApprove) {
+      setActionError("صلاحيتك لا تسمح باعتماد التعيين");
+      return;
+    }
     await mutate("اعتماد التعيين", () =>
       fetch(`/api/agents/${id}/approve`, {
         method: "POST",
@@ -162,6 +192,10 @@ export default function OfficeApp() {
   }
 
   async function decideTask(id: string, approve: boolean) {
+    if (!allowApprove) {
+      setActionError("صلاحيتك لا تسمح بالموافقة");
+      return;
+    }
     await mutate(approve ? "موافقة" : "رفض", () =>
       fetch("/api/tasks", {
         method: "POST",
@@ -179,6 +213,10 @@ export default function OfficeApp() {
   }
 
   async function runPipeline() {
+    if (!allowPipeline) {
+      setActionError("صلاحيتك لا تسمح بتشغيل دورة العمل");
+      return;
+    }
     await mutate("دورة العمل", () =>
       fetch("/api/workflows/pipeline", {
         method: "POST",
@@ -214,7 +252,9 @@ export default function OfficeApp() {
       <header className="panel flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <div>
           <h1 className="text-xl font-black tracking-tight md:text-2xl">المكتب الافتراضي الذكي</h1>
-          <p className="text-xs text-[var(--muted)]">لوحة تنفيذية عربية · محاكاة خفيفة</p>
+          <p className="text-xs text-[var(--muted)]">
+            شركة حقيقية · تشغيل 24 ساعة · محاكاة 2D خفيفة
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-1.5 text-xs text-[var(--muted)]">
@@ -235,18 +275,44 @@ export default function OfficeApp() {
               حفظ
             </button>
           </label>
+          <label className="flex items-center gap-1.5 text-xs text-[var(--muted)]">
+            <Shield className="h-3.5 w-3.5" />
+            <select
+              className="rounded-lg border border-[var(--line)] bg-black/20 px-2 py-1.5 text-sm"
+              value={panelRole}
+              onChange={(e) => changeRole(e.target.value as OfficeRole)}
+              aria-label="صلاحية اللوحة"
+            >
+              {(Object.keys(ROLE_LABELS) as OfficeRole[]).map((r) => (
+                <option key={r} value={r}>
+                  {ROLE_LABELS[r]}
+                </option>
+              ))}
+            </select>
+          </label>
           <button type="button" className="btn-ghost" onClick={() => void refresh()}>
             <RefreshCw className="h-4 w-4" /> تحديث
           </button>
-          <button type="button" className="btn-ghost" onClick={() => setHireOpen(true)}>
-            <Users className="h-4 w-4" /> تعيين
-          </button>
-          <button type="button" className="btn-ghost" onClick={() => setMeetingOpen(true)}>
-            <Megaphone className="h-4 w-4" /> اجتماع
-          </button>
-          <button type="button" className="btn-primary" disabled={busy} onClick={() => void runPipeline()}>
-            <Workflow className="h-4 w-4" /> تشغيل دورة عمل متكاملة
-          </button>
+          {allowHire && (
+            <button type="button" className="btn-ghost" onClick={() => setHireOpen(true)}>
+              <Users className="h-4 w-4" /> تعيين
+            </button>
+          )}
+          {allowMeeting && (
+            <button type="button" className="btn-ghost" onClick={() => setMeetingOpen(true)}>
+              <Megaphone className="h-4 w-4" /> اجتماع
+            </button>
+          )}
+          {allowPipeline && (
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={busy}
+              onClick={() => void runPipeline()}
+            >
+              <Workflow className="h-4 w-4" /> تشغيل دورة عمل متكاملة
+            </button>
+          )}
         </div>
       </header>
 
@@ -260,7 +326,7 @@ export default function OfficeApp() {
         </p>
       )}
 
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-4 lg:grid-cols-7">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-4 lg:grid-cols-8">
         {[
           ["نشطون", kpi.active],
           ["مشغولون", kpi.busy],
@@ -268,6 +334,7 @@ export default function OfficeApp() {
           ["بانتظار CEO", kpi.awaitingCeo],
           ["تعيينات", kpi.pending],
           ["رؤساء", kpi.heads],
+          ["استقبال", kpi.receptionOpen ?? 0],
           ["KPI إنجاز", `${kpi.completionRate}%`],
         ].map(([label, val]) => (
           <div key={label as string} className="panel px-3 py-2">
@@ -277,23 +344,30 @@ export default function OfficeApp() {
         ))}
       </div>
 
-      <div className="flex gap-2">
-        <button
-          type="button"
-          className={`btn ${tab === "panel" ? "btn-primary" : "btn-ghost"}`}
-          onClick={() => setTab("panel")}
-        >
-          <LayoutDashboard className="h-4 w-4" /> لوحة التحكم
-        </button>
-        <button
-          type="button"
-          className={`btn ${tab === "sim" ? "btn-primary" : "btn-ghost"}`}
-          onClick={() => setTab("sim")}
-        >
-          <Briefcase className="h-4 w-4" /> محاكي المكتب
-        </button>
+      <div className="flex flex-wrap gap-2">
+        {(
+          [
+            ["panel", "لوحة التحكم", LayoutDashboard],
+            ["sim", "محاكي المكتب", Briefcase],
+            ["org", "الهيكل الوظيفي", GitBranch],
+            ["reception", "الاستقبال", Inbox],
+          ] as const
+        ).map(([id, label, Icon]) => (
+          <button
+            key={id}
+            type="button"
+            className={`btn ${tab === id ? "btn-primary" : "btn-ghost"}`}
+            onClick={() => setTab(id)}
+          >
+            <Icon className="h-4 w-4" /> {label}
+          </button>
+        ))}
         {office.liveMeeting?.active && (
-          <button type="button" className="btn bg-blue-600 text-white" onClick={() => setLivePanelOpen(true)}>
+          <button
+            type="button"
+            className="btn bg-blue-600 text-white"
+            onClick={() => setLivePanelOpen(true)}
+          >
             اجتماع مباشر مفتوح
           </button>
         )}
@@ -301,23 +375,40 @@ export default function OfficeApp() {
 
       <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[1fr_320px]">
         <section className="panel min-h-[480px] overflow-hidden p-2">
-          {tab === "panel" ? (
+          {tab === "panel" && (
             <FloorPlan
               departments={office.departments}
               agents={office.agents}
               selectedId={selectedId}
               onSelect={setSelectedId}
             />
-          ) : (
+          )}
+          {tab === "sim" && (
             <AppErrorBoundary>
               <Office2DView
                 agents={office.agents}
+                tasks={office.tasks}
                 selectedId={selectedId}
                 liveAttendeeIds={office.liveMeeting?.attendeeIds || []}
                 liveActive={!!office.liveMeeting?.active}
                 onSelect={setSelectedId}
               />
             </AppErrorBoundary>
+          )}
+          {tab === "org" && (
+            <div className="h-full overflow-y-auto">
+              <OrgChart
+                nodes={office.orgChart || []}
+                onSelect={setSelectedId}
+              />
+            </div>
+          )}
+          {tab === "reception" && (
+            <ReceptionQueue
+              items={office.reception || []}
+              canMutate={allowReception}
+              onRefresh={() => void refresh()}
+            />
           )}
         </section>
 
@@ -334,38 +425,42 @@ export default function OfficeApp() {
                 <div key={a.id} className="rounded-xl border border-[var(--line)] p-2 text-sm">
                   <div className="font-semibold">تعيين: {a.name}</div>
                   <div className="text-xs text-[var(--muted)]">{a.role}</div>
-                  <button
-                    type="button"
-                    className="btn-primary mt-2 w-full text-xs"
-                    disabled={busy}
-                    onClick={() => void approveHire(a.id)}
-                  >
-                    اعتماد وبدء التدريب
-                  </button>
+                  {allowApprove && (
+                    <button
+                      type="button"
+                      className="btn-primary mt-2 w-full text-xs"
+                      disabled={busy}
+                      onClick={() => void approveHire(a.id)}
+                    >
+                      اعتماد وبدء التدريب
+                    </button>
+                  )}
                 </div>
               ))}
               {awaiting.map((t) => (
                 <div key={t.id} className="rounded-xl border border-[var(--line)] p-2 text-sm">
                   <div className="font-semibold">{t.title}</div>
                   <div className="text-xs text-[var(--muted)]">{t.description}</div>
-                  <div className="mt-2 flex gap-2">
-                    <button
-                      type="button"
-                      className="btn-primary flex-1 text-xs"
-                      disabled={busy}
-                      onClick={() => void decideTask(t.id, true)}
-                    >
-                      موافقة
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-ghost flex-1 text-xs"
-                      disabled={busy}
-                      onClick={() => void decideTask(t.id, false)}
-                    >
-                      رفض
-                    </button>
-                  </div>
+                  {allowApprove && (
+                    <div className="mt-2 flex gap-2">
+                      <button
+                        type="button"
+                        className="btn-primary flex-1 text-xs"
+                        disabled={busy}
+                        onClick={() => void decideTask(t.id, true)}
+                      >
+                        موافقة
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-ghost flex-1 text-xs"
+                        disabled={busy}
+                        onClick={() => void decideTask(t.id, false)}
+                      >
+                        رفض
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -386,6 +481,9 @@ export default function OfficeApp() {
                   <span>
                     <span className="font-semibold">{a.name}</span>
                     <span className="mr-2 text-[11px] text-[var(--muted)]">{a.role}</span>
+                    <span className="mr-1 rounded bg-amber-400/15 px-1 text-[9px] text-amber-200">
+                      L{a.level}
+                    </span>
                   </span>
                   <span className="text-[10px] text-[var(--muted)]">{a.status}</span>
                 </button>
@@ -413,6 +511,7 @@ export default function OfficeApp() {
       />
       <MeetingModal
         open={meetingOpen}
+        agents={office.agents}
         onClose={() => setMeetingOpen(false)}
         onDone={() => void refresh()}
         onLiveStarted={() => {

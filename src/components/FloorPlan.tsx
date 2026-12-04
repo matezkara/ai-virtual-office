@@ -2,12 +2,17 @@
 
 import type { AgentDTO, DepartmentDTO } from "@/lib/types";
 import { Crown } from "lucide-react";
+import { levelLabel } from "@/lib/schedule";
 
 const ROOM_LAYOUT: { code: string; grid: string }[] = [
   { code: "EXEC_HR", grid: "col-span-2 row-span-2" },
-  { code: "MARKETING", grid: "col-span-2 row-span-2" },
-  { code: "INTEL", grid: "col-span-2 row-span-2" },
-  { code: "CREATIVE", grid: "col-span-2 row-span-2" },
+  { code: "MARKETING", grid: "col-span-1 row-span-2" },
+  { code: "COMMS", grid: "col-span-1 row-span-2" },
+  { code: "RECEPTION", grid: "col-span-2 row-span-1" },
+  { code: "INTEL", grid: "col-span-1 row-span-2" },
+  { code: "CREATIVE", grid: "col-span-1 row-span-2" },
+  { code: "LEGAL", grid: "col-span-1 row-span-2" },
+  { code: "QUALITY", grid: "col-span-1 row-span-2" },
   { code: "FINANCE", grid: "col-span-2 row-span-1" },
   { code: "SHARED", grid: "col-span-2 row-span-1" },
 ];
@@ -28,10 +33,12 @@ type Props = {
 
 export default function FloorPlan({ departments, agents, selectedId, onSelect }: Props) {
   return (
-    <div className="grid h-full grid-cols-4 grid-rows-5 gap-3 p-2">
+    <div className="grid h-full grid-cols-4 auto-rows-fr gap-3 p-2 min-h-[520px]">
       {ROOM_LAYOUT.map(({ code, grid }) => {
         const dept = departments.find((d) => d.code === code);
-        const roomAgents = agents.filter((a) => a.department?.code === code || a.departmentId === dept?.id);
+        const roomAgents = agents.filter(
+          (a) => a.department?.code === code || a.departmentId === dept?.id
+        );
         return (
           <div
             key={code}
@@ -60,9 +67,15 @@ export default function FloorPlan({ departments, agents, selectedId, onSelect }:
                       : "border-[var(--line)] hover:bg-white/5"
                   }`}
                 >
-                  <span className={`h-2.5 w-2.5 rounded-full ${statusColor[a.status] || "bg-slate-500"}`} />
+                  <span
+                    className={`h-2.5 w-2.5 rounded-full ${statusColor[a.status] || "bg-slate-500"}`}
+                  />
                   <span className="text-sm font-semibold">{a.name}</span>
                   {a.isDepartmentHead && <Crown className="h-3.5 w-3.5 text-amber-400" />}
+                  <span className="rounded bg-amber-400/15 px-1 text-[9px] text-amber-200">
+                    L{a.level}
+                  </span>
+                  <span className="sr-only">{levelLabel(a.level)}</span>
                 </button>
               ))}
               {roomAgents.length === 0 && (
