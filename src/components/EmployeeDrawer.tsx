@@ -83,32 +83,46 @@ export default function EmployeeDrawer({ agent, onClose, onTaskDone }: Props) {
     }
   }
 
+  const agentId = agent?.id ?? null;
+
   useEffect(() => {
-    if (!agent) return;
-    const id = agent.id;
+    if (!agentId) return;
+    let cancelled = false;
     setTab("chat");
     setMessages([]);
-    fetch(`/api/agents/${id}/chat`)
+    fetch(`/api/agents/${agentId}/chat`)
       .then(async (r) => {
         const d = await r.json().catch(() => null);
+        if (cancelled) return;
         if (!r.ok) {
           const err =
             typeof d?.error === "string"
               ? d.error
               : "تعذر تحميل المحادثة";
-          setMessages([systemNote(id, err)]);
+          setMessages([systemNote(agentId, err)]);
           return;
         }
         setMessages(Array.isArray(d) ? d : d?.messages || []);
       })
       .catch(() => {
-        setMessages([systemNote(id, "تعذر الاتصال بالخادم لتحميل المحادثة")]);
+        if (!cancelled) {
+          setMessages([systemNote(agentId, "تعذر الاتصال بالخادم لتحميل المحادثة")]);
+        }
       });
     fetch("/api/me")
       .then((r) => r.json())
-      .then((d) => setAiConfigured(typeof d.aiConfigured === "boolean" ? d.aiConfigured : null))
-      .catch(() => setAiConfigured(null));
-  }, [agent]);
+      .then((d) => {
+        if (!cancelled) {
+          setAiConfigured(typeof d.aiConfigured === "boolean" ? d.aiConfigured : null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setAiConfigured(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [agentId]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -150,6 +164,13 @@ export default function EmployeeDrawer({ agent, onClose, onTaskDone }: Props) {
           },
         ]);
         if (tts) speakArabic(data.content, agent.gender, agent.name);
+        // Reload persisted history so a later reopen shows the full thread
+        void fetch(`/api/agents/${agent.id}/chat`)
+          .then((r) => r.json())
+          .then((d) => {
+            if (Array.isArray(d)) setMessages(d);
+          })
+          .catch(() => {});
         return;
       }
       const err =

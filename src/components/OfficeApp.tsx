@@ -85,7 +85,7 @@ export default function OfficeApp() {
       }
       setLoadError(null);
       setOffice(data as OfficeState);
-      if (data.liveMeeting?.active) setLivePanelOpen(true);
+      // Do not auto-open the live panel on poll — that unmounts the employee drawer mid-chat.
     } catch (e) {
       setOffice((prev) => {
         if (prev) return prev;
@@ -140,6 +140,11 @@ export default function OfficeApp() {
   function changeRole(role: OfficeRole) {
     setPanelRole(role);
     setPanelRoleState(role);
+  }
+
+  function selectEmployee(id: string | null) {
+    setSelectedId(id);
+    if (id) setLivePanelOpen(false);
   }
 
   async function mutate(label: string, run: () => Promise<Response>) {
@@ -402,7 +407,7 @@ export default function OfficeApp() {
               departments={office.departments}
               agents={office.agents}
               selectedId={selectedId}
-              onSelect={setSelectedId}
+              onSelect={selectEmployee}
             />
           )}
           {tab === "sim" && (
@@ -413,7 +418,7 @@ export default function OfficeApp() {
                 selectedId={selectedId}
                 liveAttendeeIds={office.liveMeeting?.attendeeIds || []}
                 liveActive={!!office.liveMeeting?.active}
-                onSelect={setSelectedId}
+                onSelect={selectEmployee}
               />
             </AppErrorBoundary>
           )}
@@ -421,7 +426,7 @@ export default function OfficeApp() {
             <div className="h-full overflow-y-auto">
               <OrgChart
                 nodes={office.orgChart || []}
-                onSelect={setSelectedId}
+                onSelect={selectEmployee}
               />
             </div>
           )}
@@ -540,7 +545,7 @@ export default function OfficeApp() {
                 <button
                   key={a.id}
                   type="button"
-                  onClick={() => setSelectedId(a.id)}
+                  onClick={() => selectEmployee(a.id)}
                   className={`flex w-full items-center justify-between rounded-xl px-2 py-1.5 text-right text-sm hover:bg-white/5 ${
                     selectedId === a.id ? "bg-white/10" : ""
                   }`}
@@ -560,7 +565,8 @@ export default function OfficeApp() {
         </aside>
       </div>
 
-      {!livePanelOpen && (
+      {/* Prefer employee chat over live panel when a person is selected */}
+      {selected && !livePanelOpen && (
         <EmployeeDrawer
           agent={selected}
           onClose={() => setSelectedId(null)}

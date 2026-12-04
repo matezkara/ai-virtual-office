@@ -13,6 +13,7 @@ export async function GET(request: NextRequest) {
     sub: string | null;
     userId: number | null;
     aiConfigured: boolean;
+    aiModel: string | null;
     /** Always true — personal public app, no write token. */
     writeConfigured: boolean;
     canWrite: boolean;
@@ -20,6 +21,7 @@ export async function GET(request: NextRequest) {
     sub: null,
     userId: null,
     aiConfigured: isAiConfigured(),
+    aiModel: process.env.AI_MODEL?.trim() || null,
     writeConfigured: true,
     canWrite: true,
   };
