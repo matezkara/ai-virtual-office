@@ -5,6 +5,7 @@ import { Mic, MicOff, Send, Volume2, X } from "lucide-react";
 import type { AgentDTO, MessageDTO } from "@/lib/types";
 import { speakArabic } from "@/lib/gender";
 import { levelLabel } from "@/lib/schedule";
+import { loadLocalChat, mergeChat, saveLocalChat } from "@/lib/chatStore";
 
 type Props = {
   agent: AgentDTO | null;
@@ -89,23 +90,32 @@ export default function EmployeeDrawer({ agent, onClose, onTaskDone }: Props) {
     if (!agentId) return;
     let cancelled = false;
     setTab("chat");
-    setMessages([]);
+    // Show locally saved thread immediately so the sidebar never looks empty
+    const local = loadLocalChat(agentId);
+    setMessages(local);
+
     fetch(`/api/agents/${agentId}/chat`)
       .then(async (r) => {
         const d = await r.json().catch(() => null);
         if (cancelled) return;
         if (!r.ok) {
-          const err =
-            typeof d?.error === "string"
-              ? d.error
-              : "تعذر تحميل المحادثة";
-          setMessages([systemNote(agentId, err)]);
+          // Keep local history; only append an error if we had nothing
+          if (local.length === 0) {
+            const err =
+              typeof d?.error === "string"
+                ? d.error
+                : "تعذر تحميل المحادثة";
+            setMessages([systemNote(agentId, err)]);
+          }
           return;
         }
-        setMessages(Array.isArray(d) ? d : d?.messages || []);
+        const server = Array.isArray(d) ? d : d?.messages || [];
+        const merged = mergeChat(local, server);
+        setMessages(merged);
+        saveLocalChat(agentId, merged);
       })
       .catch(() => {
-        if (!cancelled) {
+        if (!cancelled && local.length === 0) {
           setMessages([systemNote(agentId, "تعذر الاتصال بالخادم لتحميل المحادثة")]);
         }
       });
@@ -127,6 +137,11 @@ export default function EmployeeDrawer({ agent, onClose, onTaskDone }: Props) {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
+
+  useEffect(() => {
+    if (!agentId || messages.length === 0) return;
+    saveLocalChat(agentId, messages);
+  }, [agentId, messages]);
 
   async function send(text: string) {
     if (!agent || !text.trim() || loading) return;
@@ -153,22 +168,29 @@ export default function EmployeeDrawer({ agent, onClose, onTaskDone }: Props) {
       });
       const data = await res.json().catch(() => null);
       if (data?.content && typeof data.content === "string") {
-        setMessages((m) => [
-          ...m,
-          {
-            id: data.id || `tmp-r-${Date.now()}`,
-            agentId: agent.id,
-            sender: "AGENT",
-            content: data.content,
-            createdAt: data.createdAt || new Date().toISOString(),
-          },
-        ]);
+        const agentReply: MessageDTO = {
+          id: data.id || `tmp-r-${Date.now()}`,
+          agentId: agent.id,
+          sender: "AGENT",
+          content: data.content,
+          createdAt: data.createdAt || new Date().toISOString(),
+        };
+        setMessages((m) => {
+          const next = mergeChat(m, [agentReply]);
+          saveLocalChat(agent.id, next);
+          return next;
+        });
         if (tts) speakArabic(data.content, agent.gender, agent.name);
-        // Reload persisted history so a later reopen shows the full thread
+        // Merge server history — never replace with empty (ephemeral DB)
         void fetch(`/api/agents/${agent.id}/chat`)
           .then((r) => r.json())
           .then((d) => {
-            if (Array.isArray(d)) setMessages(d);
+            if (!Array.isArray(d)) return;
+            setMessages((m) => {
+              const next = mergeChat(m, d);
+              saveLocalChat(agent.id, next);
+              return next;
+            });
           })
           .catch(() => {});
         return;
