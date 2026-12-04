@@ -10,7 +10,6 @@ import {
   agentPhase,
   buildPath,
   deskFor,
-  idleFor,
   loungeFor,
   type Vec2,
 } from "./layout";
