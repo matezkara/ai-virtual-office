@@ -593,16 +593,18 @@ export default function OfficeApp() {
         </aside>
       </div>
 
-      {/* Prefer employee chat over live panel when a person is selected */}
-      {selected && !livePanelOpen && (
+      {/* Drawer is portaled to document.body — independent of office layout refresh */}
+      {selected && (
         <EmployeeDrawer
           agent={selected}
           onClose={() => selectEmployee(null)}
-          onTaskDone={() => void refresh()}
+          onTaskDone={() => {
+            /* avoid full office refresh mid-chat — drawer stays stable */
+          }}
         />
       )}
 
-      {livePanelOpen && office.liveMeeting?.active && (
+      {!selected && livePanelOpen && office.liveMeeting?.active && (
         <LiveMeetingPanel
           live={office.liveMeeting}
           onClose={() => setLivePanelOpen(false)}

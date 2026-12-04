@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { toTaskDTO } from "@/lib/office";
 import { assignAndRun, executeOpenWork, executeTask } from "@/lib/executeWork";
 import { privateNoStore, requireAuth, requireOwner } from "@/lib/auth";
+import { rateLimit } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -40,15 +41,25 @@ export async function POST(req: NextRequest) {
       deliverable,
     } = body;
 
+    const aiAction =
+      action === "run" ||
+      action === "run_open" ||
+      action === "assign_and_run" ||
+      (!action && assignedToId && body.run !== false);
+
+    if (aiAction) {
+      const limited = rateLimit(req, "task-ai", { limit: 12, windowMs: 60_000 });
+      if (limited) return limited;
+    }
+
     if (action === "run" && taskId) {
       const result = await executeTask(taskId);
       return NextResponse.json(result, { headers: privateNoStore });
     }
 
     if (action === "run_open") {
-      const results = await executeOpenWork(
-        typeof body.limit === "number" ? body.limit : 8
-      );
+      const rawLimit = typeof body.limit === "number" ? body.limit : 5;
+      const results = await executeOpenWork(Math.min(Math.max(1, rawLimit), 5));
       return NextResponse.json(
         { count: results.length, tasks: results },
         { headers: privateNoStore }

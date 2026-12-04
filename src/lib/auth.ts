@@ -11,8 +11,8 @@ export type AuthViewer = VerifiedIdentity | null;
 
 /**
  * Optional Cursor viewer + DB ready, or a Response to return as-is.
- * Missing Cursor identity is allowed (returns null) so a public deploy
- * works without Cursor sign-in for reads.
+ * Missing Cursor identity is allowed (returns null) so reads work when
+ * the host admits the visitor (private app sign-in is at the host gate).
  */
 export async function requireAuth(request: Request): Promise<AuthViewer | Response> {
   const identity = await getIdentity(request);
@@ -30,10 +30,23 @@ export async function requireAuth(request: Request): Promise<AuthViewer | Respon
 }
 
 /**
- * Personal public app: reads, chat, and normal control mutations are open.
- * No OFFICE_WRITE_TOKEN gate — zero secrets beyond AI_* for replies.
- * Telegram webhook still checks TELEGRAM_* only when those secrets exist.
+ * Mutations / AI spend: require a verified Cursor viewer (host private/team
+ * sign-in). No OFFICE_WRITE_TOKEN and no extra UI — Matez just opens the app
+ * while signed in. Rejects anonymous callers.
  */
 export async function requireOwner(request: Request): Promise<AuthViewer | Response> {
-  return requireAuth(request);
+  const identity = await requireAuth(request);
+  if (identity instanceof Response) return identity;
+
+  if (!identity) {
+    return NextResponse.json(
+      {
+        error:
+          "يلزم تسجيل الدخول عبر Cursor لاستخدام المحادثة والتعديل — افتح التطبيق من حسابك",
+      },
+      { status: 401, headers: privateNoStore }
+    );
+  }
+
+  return identity;
 }

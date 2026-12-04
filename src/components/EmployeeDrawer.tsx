@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Mic, MicOff, Send, Volume2, X } from "lucide-react";
 import type { AgentDTO, MessageDTO } from "@/lib/types";
 import { speakArabic } from "@/lib/gender";
@@ -239,11 +240,19 @@ export default function EmployeeDrawer({ agent, onClose, onTaskDone }: Props) {
     setListening(true);
   }
 
-  if (!agent) return null;
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-stretch sm:justify-start">
-      {/* Backdrop blocks floor clicks / focus steal while typing */}
+  if (!agent || !mounted) return null;
+
+  // Portal keeps the drawer off the office layout tree so page refresh/poll cannot remount it.
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[100] flex items-end justify-center sm:items-stretch sm:justify-start"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`محادثة مع ${agent.name}`}
+    >
       <button
         type="button"
         className="absolute inset-0 bg-black/50"
@@ -251,9 +260,10 @@ export default function EmployeeDrawer({ agent, onClose, onTaskDone }: Props) {
         onClick={onClose}
       />
       <aside
-        className="panel relative z-10 flex h-[min(92dvh,720px)] w-full max-w-md flex-col overflow-hidden rounded-t-2xl shadow-2xl sm:my-3 sm:ml-3 sm:h-auto sm:max-h-[calc(100dvh-1.5rem)] sm:rounded-2xl"
+        className="panel relative z-10 flex h-[min(92dvh,720px)] w-full max-w-md flex-col overflow-hidden rounded-t-2xl shadow-2xl sm:my-3 sm:ml-3 sm:h-auto sm:max-h-[calc(100dvh-1.5rem)] sm:w-[380px] sm:rounded-2xl"
         onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
       >
       <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
         <div>
@@ -398,6 +408,7 @@ export default function EmployeeDrawer({ agent, onClose, onTaskDone }: Props) {
         </div>
       )}
     </aside>
-    </div>
+    </div>,
+    document.body
   );
 }

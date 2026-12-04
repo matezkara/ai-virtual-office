@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getIdentity } from "../../../../cursor/identity";
-import { isAiConfigured } from "@/lib/ai";
+import { cleanAiSecret, isAiConfigured } from "@/lib/ai";
 import { privateNoStore } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-/** Viewer ids when present; anonymous → nulls. No Cursor login required. */
+/** Viewer status + AI config. Mutations need verified Cursor identity (host private sign-in). */
 export async function GET(request: NextRequest) {
   const identity = await getIdentity(request);
 
@@ -14,16 +14,16 @@ export async function GET(request: NextRequest) {
     userId: number | null;
     aiConfigured: boolean;
     aiModel: string | null;
-    /** Always true — personal public app, no write token. */
+    /** No write-token; host sign-in is enough for personal private app. */
     writeConfigured: boolean;
     canWrite: boolean;
   } = {
     sub: null,
     userId: null,
     aiConfigured: isAiConfigured(),
-    aiModel: process.env.AI_MODEL?.trim() || null,
+    aiModel: cleanAiSecret(process.env.AI_MODEL) || null,
     writeConfigured: true,
-    canWrite: true,
+    canWrite: identity.verified === true,
   };
 
   if (identity.verified) {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { chatCompletion } from "@/lib/ai";
 import { privateNoStore, requireOwner } from "@/lib/auth";
+import { rateLimit } from "@/lib/rateLimit";
 import {
   cacheAppendMessage,
   cacheGetMessages,
@@ -53,6 +54,9 @@ export async function POST(
 ) {
   const identity = await requireOwner(req);
   if (identity instanceof Response) return identity;
+
+  const limited = rateLimit(req, "chat", { limit: 30, windowMs: 60_000 });
+  if (limited) return limited;
 
   try {
     const { content } = await req.json();

@@ -6,30 +6,28 @@ import { privateNoStore } from "@/lib/auth";
 export const dynamic = "force-dynamic";
 
 /**
- * Telegram Bot API webhook (primary inbound channel).
- * Live path: https://ai-virtual-office.apps.grok.bot/api/webhooks/telegram
- * Secrets: TELEGRAM_BOT_TOKEN (+ optional TELEGRAM_WEBHOOK_SECRET as setWebhook secret_token).
- * When unset, returns Arabic setup hint — mock via POST /api/reception instead.
+ * Telegram Bot API webhook.
+ * Requires BOTH TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET — reject when incomplete
+ * so forged updates cannot be injected.
  */
 export async function POST(req: NextRequest) {
   const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
-  if (!token) {
+  const secret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
+
+  if (!token || !secret) {
     return NextResponse.json(
       {
         error:
-          "تليجرام غير مضبوط — أضف TELEGRAM_BOT_TOKEN في أسرار التطبيق، أو استخدم POST /api/reception للتجربة المحلية",
+          "تليجرام غير جاهز — يلزم TELEGRAM_BOT_TOKEN وTELEGRAM_WEBHOOK_SECRET معاً، أو استخدم الاستقبال المحلي",
         setup: true,
       },
       { status: 503, headers: privateNoStore }
     );
   }
 
-  const secret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
-  if (secret) {
-    const hdr = req.headers.get("x-telegram-bot-api-secret-token");
-    if (hdr !== secret) {
-      return NextResponse.json({ error: "غير مصرح" }, { status: 403, headers: privateNoStore });
-    }
+  const hdr = req.headers.get("x-telegram-bot-api-secret-token");
+  if (hdr !== secret) {
+    return NextResponse.json({ error: "غير مصرح" }, { status: 403, headers: privateNoStore });
   }
 
   try {
@@ -62,14 +60,16 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET() {
-  const configured = !!process.env.TELEGRAM_BOT_TOKEN?.trim();
+  const token = !!process.env.TELEGRAM_BOT_TOKEN?.trim();
+  const secret = !!process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
+  const configured = token && secret;
   return NextResponse.json(
     {
       channel: "telegram",
       configured,
       hint: configured
-        ? "Webhook جاهز — اضبط setWebhook على /api/webhooks/telegram"
-        : "أضف TELEGRAM_BOT_TOKEN عبر bind-app-secrets ثم أعد النشر",
+        ? "Webhook جاهز — اضبط setWebhook مع secret_token على /api/webhooks/telegram"
+        : "أضف TELEGRAM_BOT_TOKEN وTELEGRAM_WEBHOOK_SECRET ثم أعد النشر",
     },
     { headers: privateNoStore }
   );

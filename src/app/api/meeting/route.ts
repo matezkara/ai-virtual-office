@@ -2,12 +2,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { meetingBroadcast } from "@/lib/ai";
 import { privateNoStore, requireOwner } from "@/lib/auth";
+import { rateLimit } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   const identity = await requireOwner(req);
   if (identity instanceof Response) return identity;
+
+  const limited = rateLimit(req, "meeting", { limit: 8, windowMs: 60_000 });
+  if (limited) return limited;
 
   try {
     const { topic, mode } = await req.json();

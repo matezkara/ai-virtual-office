@@ -3,8 +3,26 @@
  * Bound secrets: AI_API_KEY, AI_BASE_URL (optional), AI_MODEL (optional).
  */
 
+/** Strip quotes / Bearer prefix that sometimes land in bound secret values. */
+export function cleanAiSecret(raw: string | undefined | null): string {
+  if (!raw) return "";
+  let s = raw.trim();
+  if (
+    (s.startsWith('"') && s.endsWith('"')) ||
+    (s.startsWith("'") && s.endsWith("'"))
+  ) {
+    s = s.slice(1, -1).trim();
+  }
+  if (/^bearer\s+/i.test(s)) s = s.replace(/^bearer\s+/i, "").trim();
+  return s;
+}
+
 export function isAiConfigured(): boolean {
-  return Boolean(process.env.AI_API_KEY?.trim());
+  return Boolean(cleanAiSecret(process.env.AI_API_KEY));
+}
+
+function apiKey(): string {
+  return cleanAiSecret(process.env.AI_API_KEY);
 }
 
 function agentNameFromPrompt(systemPrompt: string): string {
@@ -39,12 +57,14 @@ function offlineReply(
 }
 
 function preferredModels(): string[] {
-  const primary = process.env.AI_MODEL?.trim() || "gemini-2.0-flash";
+  const primary = cleanAiSecret(process.env.AI_MODEL) || "gemini-2.0-flash";
   const fallbacks = [
     primary,
     "gemini-2.0-flash",
+    "gemini-2.0-flash-001",
     "gemini-2.5-flash",
     "gemini-1.5-flash",
+    "gemini-1.5-flash-latest",
     "gemini-flash-latest",
   ];
   return Array.from(new Set(fallbacks.filter(Boolean)));
@@ -84,16 +104,20 @@ async function callGeminiNative(
   history: ChatTurn[],
   model: string
 ): Promise<{ ok: true; text: string } | { ok: false; detail: string; retryModel?: boolean }> {
-  const key = process.env.AI_API_KEY!.trim();
+  const key = apiKey();
+  // Prefer header auth — some hosts strip query API keys
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
-  )}:generateContent?key=${encodeURIComponent(key)}`;
+  )}:generateContent`;
 
   let res: Response;
   try {
     res = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": key,
+      },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemPrompt }] },
         contents: toGeminiContents(history, userMessage),
@@ -121,7 +145,10 @@ async function callGeminiNative(
   if (!res.ok) {
     const errObj = data as { error?: { message?: string; status?: string } } | null;
     const msg = errObj?.error?.message || raw.slice(0, 160) || res.statusText;
-    const retryModel = res.status === 404 || /not found|NOT_FOUND/i.test(msg);
+    const retryModel =
+      res.status === 404 ||
+      res.status === 400 ||
+      /not found|NOT_FOUND|invalid model|is not found/i.test(msg);
     return {
       ok: false,
       detail: `HTTP ${res.status}: ${msg}`.slice(0, 220),
@@ -144,11 +171,12 @@ async function callOpenAiCompat(
 ): Promise<{ ok: true; text: string } | { ok: false; detail: string }> {
   try {
     const OpenAI = (await import("openai")).default;
+    const base =
+      cleanAiSecret(process.env.AI_BASE_URL) ||
+      "https://generativelanguage.googleapis.com/v1beta/openai/";
     const client = new OpenAI({
-      apiKey: process.env.AI_API_KEY!.trim(),
-      baseURL:
-        process.env.AI_BASE_URL?.trim() ||
-        "https://generativelanguage.googleapis.com/v1beta/openai/",
+      apiKey: apiKey(),
+      baseURL: base.endsWith("/") ? base : `${base}/`,
     });
     const res = await client.chat.completions.create({
       model,
@@ -191,16 +219,14 @@ export async function chatCompletion(
     const native = await callGeminiNative(systemPrompt, userMessage, history, model);
     if (native.ok) return native.text;
     errors.push(`${model}: ${native.detail}`);
-    if (!native.retryModel) break;
+    if (!native.retryModel) {
+      // still try remaining models on auth errors? No — bad key won't help
+      if (/401|403|API_KEY|PERMISSION|UNAUTHENTICATED/i.test(native.detail)) break;
+      // continue to next model for other failures
+    }
   }
 
-  // One OpenAI-compat attempt with primary model
-  const compat = await callOpenAiCompat(
-    systemPrompt,
-    userMessage,
-    history,
-    models[0]
-  );
+  const compat = await callOpenAiCompat(systemPrompt, userMessage, history, models[0]);
   if (compat.ok) return compat.text;
   errors.push(`compat: ${compat.detail}`);
 
