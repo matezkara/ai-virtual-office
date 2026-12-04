@@ -220,7 +220,19 @@ export default function EmployeeDrawer({ agent, onClose, onTaskDone }: Props) {
   if (!agent) return null;
 
   return (
-    <aside className="panel fixed inset-y-3 left-3 z-40 flex w-[min(100%,380px)] flex-col overflow-hidden shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-stretch sm:justify-start">
+      {/* Backdrop blocks floor clicks / focus steal while typing */}
+      <button
+        type="button"
+        className="absolute inset-0 bg-black/50"
+        aria-label="إغلاق المحادثة"
+        onClick={onClose}
+      />
+      <aside
+        className="panel relative z-10 flex h-[min(92dvh,720px)] w-full max-w-md flex-col overflow-hidden rounded-t-2xl shadow-2xl sm:my-3 sm:ml-3 sm:h-auto sm:max-h-[calc(100dvh-1.5rem)] sm:rounded-2xl"
+        onMouseDown={(e) => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
+      >
       <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
         <div>
           <div className="text-lg font-bold">{agent.name}</div>
@@ -305,9 +317,18 @@ export default function EmployeeDrawer({ agent, onClose, onTaskDone }: Props) {
               className="flex-1 rounded-xl border border-[var(--line)] bg-black/20 px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && void send(input)}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === "Enter") void send(input);
+              }}
+              onFocus={(e) => {
+                // Keep the chat field in view when the mobile keyboard opens
+                e.currentTarget.scrollIntoView({ block: "nearest", behavior: "smooth" });
+              }}
               placeholder="اكتب رسالة..."
               disabled={loading}
+              autoComplete="off"
+              enterKeyHint="send"
             />
             <button type="button" className="btn-primary p-2" onClick={() => void send(input)} disabled={loading}>
               <Send className="h-4 w-4" />
@@ -355,5 +376,6 @@ export default function EmployeeDrawer({ agent, onClose, onTaskDone }: Props) {
         </div>
       )}
     </aside>
+    </div>
   );
 }

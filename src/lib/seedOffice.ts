@@ -566,11 +566,24 @@ const AGENT_SEEDS: AgentSeed[] = [
   },
 ];
 
+/** Stable ids so chat selection survives cold starts / re-seed across instances. */
+function agentIdFor(name: string): string {
+  return `agent-${name}`;
+}
+
+function deptIdFor(code: string): string {
+  return `dept-${code}`;
+}
+
 async function createAgent(prisma: PrismaClient, a: AgentSeed, departmentId: string) {
-  const existing = await prisma.agent.findFirst({ where: { name: a.name } });
+  const id = agentIdFor(a.name);
+  const existing =
+    (await prisma.agent.findUnique({ where: { id } }).catch(() => null)) ||
+    (await prisma.agent.findFirst({ where: { name: a.name } }));
   if (existing) return existing;
   return prisma.agent.create({
     data: {
+      id,
       name: a.name,
       role: a.role,
       avatar: a.avatar,
@@ -606,6 +619,7 @@ export async function seedOffice(prisma: PrismaClient) {
   for (const d of DEPT_DEFS) {
     const created = await prisma.department.create({
       data: {
+        id: deptIdFor(d.code),
         name: d.name,
         code: d.code,
         color: d.color,
@@ -689,6 +703,7 @@ export async function ensureNewDepartments(prisma: PrismaClient) {
     } else {
       const created = await prisma.department.create({
         data: {
+          id: deptIdFor(d.code),
           name: d.name,
           code: d.code,
           color: d.color,
