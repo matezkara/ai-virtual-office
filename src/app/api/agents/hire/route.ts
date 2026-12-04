@@ -24,6 +24,13 @@ export async function POST(req: NextRequest) {
 
     const layla = await prisma.agent.findFirst({ where: { name: "ليلى" } });
 
+    const officeRole =
+      dept.code === "RECEPTION"
+        ? "reception"
+        : dept.code === "EXEC_HR"
+          ? "admin"
+          : "dept";
+
     const agent = await prisma.agent.create({
       data: {
         name,
@@ -34,6 +41,11 @@ export async function POST(req: NextRequest) {
         gender: gender === "female" ? "female" : "male",
         reportsTo: reportsTo || dept.managerRole || "ليلى",
         isDepartmentHead: false,
+        officeRole,
+        xp: 0,
+        level: 1,
+        shiftStart: 9,
+        shiftEnd: 17,
         systemPrompt: `اسمك: ${name}. أنت ${role} في قسم ${dept.name}. بانتظار موافقة التعيين من المدير التنفيذي.`,
         guardrails: "بانتظار موافقة التعيين. لا تنفذ مهاماً تشغيلية قبل التفعيل.",
         skills: JSON.stringify(Array.isArray(skills) ? skills : ["عام"]),

@@ -1,4 +1,5 @@
 import type { LiveMeetingState } from "./types";
+import { prisma } from "./prisma";
 
 type LiveStore = {
   active: boolean;
@@ -6,6 +7,7 @@ type LiveStore = {
   startedAt: string | null;
   attendeeIds: string[];
   messages: LiveMeetingState["messages"];
+  mode: string;
 };
 
 const globalForLive = globalThis as unknown as { __liveMeeting?: LiveStore };
@@ -18,6 +20,7 @@ function store(): LiveStore {
       startedAt: null,
       attendeeIds: [],
       messages: [],
+      mode: "live",
     };
   }
   return globalForLive.__liveMeeting;
@@ -35,10 +38,15 @@ export function getLiveMeeting(): LiveMeetingState | null {
   };
 }
 
-export function startLiveMeeting(topic: string, attendeeIds: string[]): LiveMeetingState {
+export function startLiveMeeting(
+  topic: string,
+  attendeeIds: string[],
+  mode = "live"
+): LiveMeetingState {
   const s = store();
   s.active = true;
   s.topic = topic;
+  s.mode = mode;
   s.startedAt = new Date().toISOString();
   s.attendeeIds = attendeeIds;
   s.messages = [
@@ -73,13 +81,76 @@ export function addLiveMessage(msg: {
   return getLiveMeeting();
 }
 
-export function endLiveMeeting(): LiveMeetingState | null {
+export async function persistTranscript(snapshot: LiveMeetingState | null, mode?: string) {
+  if (!snapshot?.messages?.length) return;
+  try {
+    await prisma.meetingTranscript.create({
+      data: {
+        topic: snapshot.topic,
+        mode: mode || "live",
+        attendeeIds: JSON.stringify(snapshot.attendeeIds),
+        transcript: JSON.stringify(snapshot.messages),
+      },
+    });
+  } catch (e) {
+    console.error("persistTranscript", e);
+  }
+}
+
+export async function endLiveMeeting(): Promise<LiveMeetingState | null> {
   const s = store();
   const snapshot = getLiveMeeting();
+  const mode = s.mode;
   s.active = false;
   s.topic = "";
   s.startedAt = null;
   s.attendeeIds = [];
   s.messages = [];
+  s.mode = "live";
+  await persistTranscript(snapshot, mode);
   return snapshot;
+}
+
+/** Pick specialists by topic keywords or explicit ids. */
+export function matchSpecialistsByTopic(
+  topic: string,
+  agents: { id: string; name: string; role: string; skills: string; department?: { code: string } | null; status: string; isDepartmentHead: boolean }[]
+): string[] {
+  const t = topic.toLowerCase();
+  const keywords: { codes: string[]; words: string[] }[] = [
+    { codes: ["LEGAL"], words: ["قانون", "عقد", "امتثال", "legal"] },
+    { codes: ["FINANCE"], words: ["مالية", "ميزانية", "محاسب", "تكلفة", "finance"] },
+    { codes: ["MARKETING"], words: ["تسويق", "إعلان", "حملة", "marketing"] },
+    { codes: ["CREATIVE"], words: ["تصميم", "مونتاج", "فيديو", "creative"] },
+    { codes: ["INTEL"], words: ["تحليل", "بيانات", "بحث", "منافس"] },
+    { codes: ["QUALITY"], words: ["جودة", "مراجعة", "quality"] },
+    { codes: ["COMMS"], words: ["علاقات", "تواصل", "إعلام", "بيان"] },
+    { codes: ["RECEPTION"], words: ["استقبال", "عميل", "واتساب", "تليجرام"] },
+    { codes: ["EXEC_HR"], words: ["موارد", "توظيف", "تدريب", "هيكل"] },
+  ];
+
+  const matchedCodes = new Set<string>();
+  for (const k of keywords) {
+    if (k.words.some((w) => t.includes(w))) {
+      k.codes.forEach((c) => matchedCodes.add(c));
+    }
+  }
+
+  const active = agents.filter((a) =>
+    ["ACTIVE", "BUSY", "TRAINING"].includes(a.status)
+  );
+
+  if (matchedCodes.size === 0) {
+    // Default: department heads
+    return active.filter((a) => a.isDepartmentHead).slice(0, 6).map((a) => a.id);
+  }
+
+  const picked = active.filter((a) => a.department && matchedCodes.has(a.department.code));
+  if (picked.length === 0) {
+    return active.filter((a) => a.isDepartmentHead).slice(0, 6).map((a) => a.id);
+  }
+  // Prefer heads + up to 2 specialists per matched dept
+  const heads = picked.filter((a) => a.isDepartmentHead);
+  const others = picked.filter((a) => !a.isDepartmentHead).slice(0, 4);
+  return [...heads, ...others].map((a) => a.id);
 }

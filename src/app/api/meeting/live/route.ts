@@ -5,6 +5,7 @@ import {
   addLiveMessage,
   endLiveMeeting,
   getLiveMeeting,
+  matchSpecialistsByTopic,
   startLiveMeeting,
 } from "@/lib/liveMeeting";
 import { privateNoStore, requireAuth, requireOwner } from "@/lib/auth";
@@ -24,20 +25,39 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const { action, topic, content, agentId } = body;
+    const { action, topic, content, agentId, attendeeIds, autoSpecialists } = body;
 
     if (action === "start") {
-      const attendees = await prisma.agent.findMany({
+      const all = await prisma.agent.findMany({
         where: { status: { in: ["ACTIVE", "BUSY", "TRAINING"] } },
+        include: { department: true },
       });
+
+      let ids: string[] = Array.isArray(attendeeIds)
+        ? attendeeIds.filter((x: unknown) => typeof x === "string")
+        : [];
+
+      if (ids.length === 0 || autoSpecialists !== false) {
+        if (ids.length === 0) {
+          ids = matchSpecialistsByTopic(topic || "", all);
+        }
+      }
+
+      // Always include CEO board heads if empty
+      if (ids.length === 0) {
+        ids = all.filter((a) => a.isDepartmentHead).slice(0, 6).map((a) => a.id);
+      }
+
+      const attendees = all.filter((a) => ids.includes(a.id));
       const live = startLiveMeeting(
-        topic || "اجتماع مباشر للجميع",
-        attendees.map((a) => a.id)
+        topic || "اجتماع مباشر للمختصين",
+        attendees.map((a) => a.id),
+        "live"
       );
 
-      // Opening round from a few heads
-      const heads = attendees.filter((a) => a.isDepartmentHead).slice(0, 4);
-      for (const h of heads) {
+      const speakers = attendees.filter((a) => a.isDepartmentHead).slice(0, 4);
+      const pool = speakers.length ? speakers : attendees.slice(0, 3);
+      for (const h of pool) {
         const reply = await meetingBroadcast(h.name, h.role, live.topic, "live");
         addLiveMessage({
           sender: "AGENT",
@@ -53,10 +73,16 @@ export async function POST(req: NextRequest) {
     if (action === "speak") {
       const live = getLiveMeeting();
       if (!live?.active) {
-        return NextResponse.json({ error: "لا يوجد اجتماع مباشر" }, { status: 400, headers: privateNoStore });
+        return NextResponse.json(
+          { error: "لا يوجد اجتماع مباشر" },
+          { status: 400, headers: privateNoStore }
+        );
       }
       if (!content) {
-        return NextResponse.json({ error: "المحتوى مطلوب" }, { status: 400, headers: privateNoStore });
+        return NextResponse.json(
+          { error: "المحتوى مطلوب" },
+          { status: 400, headers: privateNoStore }
+        );
       }
 
       addLiveMessage({
@@ -66,7 +92,6 @@ export async function POST(req: NextRequest) {
         content,
       });
 
-      // Reply from a random active attendee or specific agent
       let responder = agentId
         ? await prisma.agent.findUnique({ where: { id: agentId } })
         : null;
@@ -81,7 +106,7 @@ export async function POST(req: NextRequest) {
       }
 
       if (responder) {
-        const system = `${responder.systemPrompt}\nأنت في اجتماع مباشر حول: ${live.topic}. أجب بجملة أو جملتين بالعربية.`;
+        const system = `${responder.systemPrompt}\nأنت في اجتماع مباشر حول: ${live.topic}. ساعد في حل المشكلة بجملة أو جملتين بالعربية.`;
         const reply = await chatCompletion(system, content);
         addLiveMessage({
           sender: "AGENT",
@@ -95,13 +120,16 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "end") {
-      const ended = endLiveMeeting();
+      const ended = await endLiveMeeting();
       return NextResponse.json({ live: null, ended }, { headers: privateNoStore });
     }
 
     return NextResponse.json({ error: "إجراء غير معروف" }, { status: 400, headers: privateNoStore });
   } catch (e) {
     console.error(e);
-    return NextResponse.json({ error: "فشل الاجتماع المباشر" }, { status: 500, headers: privateNoStore });
+    return NextResponse.json(
+      { error: "فشل الاجتماع المباشر" },
+      { status: 500, headers: privateNoStore }
+    );
   }
 }

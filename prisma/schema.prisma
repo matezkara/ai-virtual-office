@@ -18,38 +18,47 @@ model Department {
 }
 
 model Agent {
-  id                String   @id @default(cuid())
-  name              String
-  role              String
-  avatar            String
-  departmentId      String
-  department        Department @relation(fields: [departmentId], references: [id])
-  status            String   @default("PENDING_APPROVAL")
-  systemPrompt      String
-  guardrails        String
-  skills            String
-  tools             String
-  reportsTo         String?
-  isDepartmentHead  Boolean  @default(false)
-  gender            String?
-  tasks             Task[]   @relation("AssignedTasks")
-  messages          Message[]
+  id               String     @id @default(cuid())
+  name             String
+  role             String
+  avatar           String
+  departmentId     String
+  department       Department @relation(fields: [departmentId], references: [id])
+  status           String     @default("PENDING_APPROVAL")
+  systemPrompt     String
+  guardrails       String
+  skills           String
+  tools            String
+  reportsTo        String?
+  isDepartmentHead Boolean    @default(false)
+  gender           String?
+  /// Experience points for growth badge
+  xp               Int        @default(0)
+  /// Skill tier 1–5
+  level            Int        @default(1)
+  /// Panel permission: admin | reception | dept
+  officeRole       String     @default("dept")
+  /// Shift window JSON e.g. {"start":0,"end":8} for 24h ops (hours 0–23)
+  shiftStart       Int        @default(0)
+  shiftEnd         Int        @default(24)
+  tasks            Task[]     @relation("AssignedTasks")
+  messages         Message[]
 }
 
 model Task {
-  id          String   @id @default(cuid())
-  title       String
-  description String
+  id           String   @id @default(cuid())
+  title        String
+  description  String
   assignedToId String?
-  assignedTo  Agent?   @relation("AssignedTasks", fields: [assignedToId], references: [id])
-  createdBy   String
-  status      String   @default("PENDING")
-  deliverable String?
+  assignedTo   Agent?   @relation("AssignedTasks", fields: [assignedToId], references: [id])
+  createdBy    String
+  status       String   @default("PENDING")
+  deliverable  String?
   approvalNote String?
-  pipelineId  String?
-  stage       String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  pipelineId   String?
+  stage        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 }
 
 model Message {
@@ -68,4 +77,30 @@ model LiveMeetingMessage {
   agentName String?
   content   String
   createdAt DateTime @default(now())
+}
+
+/// Persisted meeting transcripts (live + broadcast)
+model MeetingTranscript {
+  id          String   @id @default(cuid())
+  topic       String
+  mode        String
+  attendeeIds String
+  transcript  String
+  createdAt   DateTime @default(now())
+}
+
+/// Inbound client requests via Telegram (primary) / local mock (WhatsApp route optional)
+model ReceptionRequest {
+  id         String   @id @default(cuid())
+  channel    String
+  externalId String?
+  senderName String?
+  senderRef  String?
+  subject    String
+  body       String
+  status     String   @default("NEW")
+  assignedTo String?
+  notes      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 }

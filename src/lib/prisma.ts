@@ -28,6 +28,11 @@ CREATE TABLE IF NOT EXISTS "Agent" (
     "reportsTo" TEXT,
     "isDepartmentHead" BOOLEAN NOT NULL DEFAULT false,
     "gender" TEXT,
+    "xp" INTEGER NOT NULL DEFAULT 0,
+    "level" INTEGER NOT NULL DEFAULT 1,
+    "officeRole" TEXT NOT NULL DEFAULT 'dept',
+    "shiftStart" INTEGER NOT NULL DEFAULT 0,
+    "shiftEnd" INTEGER NOT NULL DEFAULT 24,
     CONSTRAINT "Agent_departmentId_fkey" FOREIGN KEY ("departmentId") REFERENCES "Department" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
 CREATE TABLE IF NOT EXISTS "Task" (
@@ -61,8 +66,50 @@ CREATE TABLE IF NOT EXISTS "LiveMeetingMessage" (
     "content" TEXT NOT NULL,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS "MeetingTranscript" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "topic" TEXT NOT NULL,
+    "mode" TEXT NOT NULL,
+    "attendeeIds" TEXT NOT NULL,
+    "transcript" TEXT NOT NULL,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS "ReceptionRequest" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "channel" TEXT NOT NULL,
+    "externalId" TEXT,
+    "senderName" TEXT,
+    "senderRef" TEXT,
+    "subject" TEXT NOT NULL,
+    "body" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'NEW',
+    "assignedTo" TEXT,
+    "notes" TEXT,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL
+);
 CREATE UNIQUE INDEX IF NOT EXISTS "Department_code_key" ON "Department"("code");
 `;
+
+const COLUMN_UPGRADES: { table: string; column: string; ddl: string }[] = [
+  { table: "Agent", column: "xp", ddl: 'ALTER TABLE "Agent" ADD COLUMN "xp" INTEGER NOT NULL DEFAULT 0' },
+  { table: "Agent", column: "level", ddl: 'ALTER TABLE "Agent" ADD COLUMN "level" INTEGER NOT NULL DEFAULT 1' },
+  {
+    table: "Agent",
+    column: "officeRole",
+    ddl: 'ALTER TABLE "Agent" ADD COLUMN "officeRole" TEXT NOT NULL DEFAULT \'dept\'',
+  },
+  {
+    table: "Agent",
+    column: "shiftStart",
+    ddl: 'ALTER TABLE "Agent" ADD COLUMN "shiftStart" INTEGER NOT NULL DEFAULT 0',
+  },
+  {
+    table: "Agent",
+    column: "shiftEnd",
+    ddl: 'ALTER TABLE "Agent" ADD COLUMN "shiftEnd" INTEGER NOT NULL DEFAULT 24',
+  },
+];
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient;
@@ -83,6 +130,55 @@ async function applyInitMigration() {
     .filter(Boolean)) {
     await prisma.$executeRawUnsafe(statement);
   }
+}
+
+async function tableColumns(table: string): Promise<Set<string>> {
+  const rows = await prisma.$queryRawUnsafe<Array<{ name: string }>>(
+    `PRAGMA table_info("${table}")`
+  );
+  return new Set(rows.map((r) => r.name));
+}
+
+async function applyColumnUpgrades() {
+  const tables = await prisma.$queryRaw<Array<{ name: string }>>`
+    SELECT name FROM sqlite_master WHERE type='table' AND name='Agent'
+  `;
+  if (tables.length === 0) return;
+
+  const cols = await tableColumns("Agent");
+  for (const u of COLUMN_UPGRADES) {
+    if (!cols.has(u.column)) {
+      await prisma.$executeRawUnsafe(u.ddl);
+    }
+  }
+
+  // Ensure new tables exist even on older DBs
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS "MeetingTranscript" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "topic" TEXT NOT NULL,
+      "mode" TEXT NOT NULL,
+      "attendeeIds" TEXT NOT NULL,
+      "transcript" TEXT NOT NULL,
+      "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS "ReceptionRequest" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "channel" TEXT NOT NULL,
+      "externalId" TEXT,
+      "senderName" TEXT,
+      "senderRef" TEXT,
+      "subject" TEXT NOT NULL,
+      "body" TEXT NOT NULL,
+      "status" TEXT NOT NULL DEFAULT 'NEW',
+      "assignedTo" TEXT,
+      "notes" TEXT,
+      "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" DATETIME NOT NULL
+    )
+  `);
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
@@ -111,15 +207,20 @@ export async function ensureOfficeDb(): Promise<void> {
         `;
         if (tables.length === 0) {
           await applyInitMigration();
+        } else {
+          await applyColumnUpgrades();
         }
 
         const departments = await prisma.department.count();
         if (departments === 0) {
           const { seedOffice } = await import("@/lib/seedOffice");
           await seedOffice(prisma);
+        } else {
+          const { ensureNewDepartments } = await import("@/lib/seedOffice");
+          await ensureNewDepartments(prisma);
         }
       })(),
-      20_000,
+      25_000,
       "ensureOfficeDb"
     ).catch((err) => {
       globalForPrisma.officeDbReady = undefined;

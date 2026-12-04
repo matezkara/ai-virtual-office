@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Send, Volume2, X } from "lucide-react";
 import type { AgentDTO, MessageDTO } from "@/lib/types";
 import { speakArabic } from "@/lib/gender";
+import { levelLabel } from "@/lib/schedule";
 import { writeAuthHeaders } from "@/lib/writeToken";
 
 type Props = {
@@ -119,7 +120,7 @@ export default function EmployeeDrawer({ agent, onClose }: Props) {
         <div>
           <div className="text-lg font-bold">{agent.name}</div>
           <div className="text-xs text-[var(--muted)]">
-            {agent.role} · {agent.status}
+            {agent.role} · {agent.status} · {levelLabel(agent.level)} L{agent.level}
           </div>
         </div>
         <button type="button" className="btn-ghost p-2" onClick={onClose} aria-label="إغلاق">
@@ -200,6 +201,14 @@ export default function EmployeeDrawer({ agent, onClose }: Props) {
         </>
       ) : (
         <div className="flex-1 space-y-3 overflow-y-auto p-4 text-sm">
+          <section>
+            <h3 className="mb-1 font-bold">النمو والوردية</h3>
+            <p className="text-[var(--muted)]">
+              XP {agent.xp} · مستوى {agent.level} ({levelLabel(agent.level)}) · وردية{" "}
+              {String(agent.shiftStart).padStart(2, "0")}:00–
+              {String(agent.shiftEnd % 24).padStart(2, "0")}:00 · صلاحية {agent.officeRole}
+            </p>
+          </section>
           <section>
             <h3 className="mb-1 font-bold text-[var(--accent-2)]">الشخصية</h3>
             <p className="whitespace-pre-wrap text-[var(--muted)]">{agent.systemPrompt}</p>

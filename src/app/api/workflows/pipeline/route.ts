@@ -26,6 +26,9 @@ export async function POST(req: NextRequest) {
     const omar = await find("عمر");
     const hisham = await find("هشام");
     const nada = await find("ندى");
+    const yasser = await find("ياسر");
+    const salma = await find("سلمى");
+    const lina = await find("لينا");
 
     const stages: {
       stage: string;
@@ -56,6 +59,24 @@ export async function POST(req: NextRequest) {
               : adam,
         title: `${title} — إنتاج إبداعي`,
         description: "آدم/مريم/عمر: تصميم أو مونتاج أولي (يتخطى غير المفعّلين).",
+      },
+      {
+        stage: "quality",
+        agent: salma,
+        title: `${title} — مراجعة جودة`,
+        description: "سلمى: فحص المخرجات وفق معايير الجودة.",
+      },
+      {
+        stage: "legal",
+        agent: yasser,
+        title: `${title} — مراجعة قانونية`,
+        description: "ياسر: امتثال وعقود إن لزم.",
+      },
+      {
+        stage: "comms",
+        agent: lina,
+        title: `${title} — رسالة تواصل`,
+        description: "لينا: صياغة رسالة علاقات/تواصل عند الحاجة.",
       },
       {
         stage: "finance",

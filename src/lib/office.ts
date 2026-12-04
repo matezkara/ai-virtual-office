@@ -1,6 +1,16 @@
 import { ensureOfficeDb, prisma } from "./prisma";
 import { getLiveMeeting } from "./liveMeeting";
-import type { AgentDTO, DepartmentDTO, OfficeKPI, OfficeState, TaskDTO } from "./types";
+import { getReceptionPhone, receptionPhoneConfigured } from "./company";
+import type {
+  AgentDTO,
+  DepartmentDTO,
+  OfficeKPI,
+  OfficeRole,
+  OfficeState,
+  OrgNode,
+  ReceptionRequestDTO,
+  TaskDTO,
+} from "./types";
 
 function parseJsonArray(raw: string): string[] {
   try {
@@ -26,6 +36,11 @@ export function toAgentDTO(
     reportsTo: string | null;
     isDepartmentHead: boolean;
     gender: string | null;
+    xp?: number | null;
+    level?: number | null;
+    officeRole?: string | null;
+    shiftStart?: number | null;
+    shiftEnd?: number | null;
     department?: {
       id: string;
       name: string;
@@ -45,7 +60,6 @@ export function toAgentDTO(
     avatar: a.avatar,
     departmentId: a.departmentId,
     status: a.status as AgentDTO["status"],
-    // Prompts/guardrails stay server-side unless the app owner is reading.
     systemPrompt: includeSecrets ? a.systemPrompt : "",
     guardrails: includeSecrets ? a.guardrails : "",
     skills: parseJsonArray(a.skills),
@@ -53,6 +67,11 @@ export function toAgentDTO(
     reportsTo: a.reportsTo,
     isDepartmentHead: a.isDepartmentHead,
     gender: a.gender,
+    xp: a.xp ?? 0,
+    level: a.level ?? 1,
+    officeRole: (a.officeRole as OfficeRole) || "dept",
+    shiftStart: a.shiftStart ?? 0,
+    shiftEnd: a.shiftEnd ?? 24,
     department: a.department
       ? {
           id: a.department.id,
@@ -120,16 +139,50 @@ export function toTaskDTO(
   };
 }
 
+export function toReceptionDTO(r: {
+  id: string;
+  channel: string;
+  externalId: string | null;
+  senderName: string | null;
+  senderRef: string | null;
+  subject: string;
+  body: string;
+  status: string;
+  assignedTo: string | null;
+  notes: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}): ReceptionRequestDTO {
+  return {
+    id: r.id,
+    channel: r.channel,
+    externalId: r.externalId,
+    senderName: r.senderName,
+    senderRef: r.senderRef,
+    subject: r.subject,
+    body: r.body,
+    status: r.status,
+    assignedTo: r.assignedTo,
+    notes: r.notes,
+    createdAt: r.createdAt.toISOString(),
+    updatedAt: r.updatedAt.toISOString(),
+  };
+}
+
 export function computeKPI(
   agents: { status: string; isDepartmentHead: boolean }[],
-  tasks: { status: string }[]
+  tasks: { status: string }[],
+  receptionOpen = 0
 ): OfficeKPI {
   const active = agents.filter((a) => a.status === "ACTIVE").length;
   const busy = agents.filter((a) => a.status === "BUSY").length;
   const training = agents.filter((a) => a.status === "TRAINING").length;
   const pending = agents.filter((a) => a.status === "PENDING_APPROVAL").length;
   const tasksOpen = tasks.filter(
-    (t) => t.status === "PENDING" || t.status === "IN_PROGRESS" || t.status === "AWAITING_CEO_APPROVAL"
+    (t) =>
+      t.status === "PENDING" ||
+      t.status === "IN_PROGRESS" ||
+      t.status === "AWAITING_CEO_APPROVAL"
   ).length;
   const awaitingCeo = tasks.filter((t) => t.status === "AWAITING_CEO_APPROVAL").length;
   const heads = agents.filter((a) => a.isDepartmentHead).length;
@@ -144,30 +197,73 @@ export function computeKPI(
     awaitingCeo,
     heads,
     completionRate: Math.round((done / total) * 100),
+    receptionOpen,
   };
+}
+
+export function buildOrgChart(
+  agents: {
+    id: string;
+    name: string;
+    role: string;
+    reportsTo: string | null;
+    isDepartmentHead: boolean;
+    level?: number | null;
+    officeRole?: string | null;
+    department?: { code: string } | null;
+  }[]
+): OrgNode[] {
+  return agents
+    .filter((a) => a.name)
+    .map((a) => ({
+      id: a.id,
+      name: a.name,
+      role: a.role,
+      reportsTo: a.reportsTo,
+      departmentCode: a.department?.code ?? null,
+      isDepartmentHead: a.isDepartmentHead,
+      level: a.level ?? 1,
+      officeRole: (a.officeRole as OfficeRole) || "dept",
+    }))
+    .sort((a, b) => {
+      if (a.reportsTo === "CEO" && b.reportsTo !== "CEO") return -1;
+      if (b.reportsTo === "CEO" && a.reportsTo !== "CEO") return 1;
+      return a.name.localeCompare(b.name, "ar");
+    });
 }
 
 export async function getOfficeState(
   opts: { includeSecrets?: boolean } = {}
 ): Promise<OfficeState> {
   await ensureOfficeDb();
-  const [departments, agents, tasks] = await Promise.all([
+  const [departments, agents, tasks, reception] = await Promise.all([
     prisma.department.findMany({ orderBy: { name: "asc" } }),
     prisma.agent.findMany({ include: { department: true }, orderBy: { name: "asc" } }),
     prisma.task.findMany({
       include: { assignedTo: { include: { department: true } } },
       orderBy: { updatedAt: "desc" },
     }),
+    prisma.receptionRequest.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 50,
+    }),
   ]);
 
   const agentDTOs = agents.map((a) => toAgentDTO(a, opts));
   const taskDTOs = tasks.map((t) => toTaskDTO(t, opts));
+  const receptionOpen = reception.filter(
+    (r) => r.status === "NEW" || r.status === "IN_PROGRESS"
+  ).length;
 
   return {
     departments: departments.map(toDeptDTO),
     agents: agentDTOs,
     tasks: taskDTOs,
-    kpi: computeKPI(agents, tasks),
+    kpi: computeKPI(agents, tasks, receptionOpen),
     liveMeeting: getLiveMeeting(),
+    reception: reception.map(toReceptionDTO),
+    orgChart: buildOrgChart(agents),
+    receptionPhone: getReceptionPhone(),
+    receptionPhoneConfigured: receptionPhoneConfigured(),
   };
 }
