@@ -85,7 +85,7 @@ export default function OfficeApp() {
       }
       setLoadError(null);
       setOffice(data as OfficeState);
-      if (data.liveMeeting?.active) setLivePanelOpen(true);
+      // Do not auto-open the live panel on poll — that unmounts the employee drawer mid-chat.
     } catch (e) {
       setOffice((prev) => {
         if (prev) return prev;
@@ -102,16 +102,37 @@ export default function OfficeApp() {
     }
   }, []);
 
+  // Pause office polling while chatting — refresh was dropping the drawer mid-type
+  // when agent ids/instances churned.
   useEffect(() => {
     void refresh();
+    if (selectedId) return;
     const t = setInterval(() => void refresh(), 8000);
     return () => clearInterval(t);
-  }, [refresh]);
+  }, [refresh, selectedId]);
 
-  const selected = useMemo(
-    () => office?.agents.find((a) => a.id === selectedId) || null,
-    [office, selectedId]
-  );
+  // Pin the open employee so a refresh cannot unmount the drawer while typing.
+  const [pinnedAgent, setPinnedAgent] = useState<AgentDTO | null>(null);
+
+  useEffect(() => {
+    if (!selectedId) {
+      setPinnedAgent(null);
+      return;
+    }
+    setPinnedAgent((prev) => {
+      const fresh =
+        office?.agents.find((a) => a.id === selectedId) ||
+        office?.agents.find((a) => a.name === prev?.name) ||
+        prev;
+      if (!fresh) return prev;
+      if (fresh.id !== selectedId) {
+        queueMicrotask(() => setSelectedId(fresh.id));
+      }
+      return fresh;
+    });
+  }, [office, selectedId]);
+
+  const selected = pinnedAgent;
 
   const awaiting = office?.tasks.filter((t) => t.status === "AWAITING_CEO_APPROVAL") || [];
   const pendingHires = office?.agents.filter((a) => a.status === "PENDING_APPROVAL") || [];
@@ -140,6 +161,18 @@ export default function OfficeApp() {
   function changeRole(role: OfficeRole) {
     setPanelRole(role);
     setPanelRoleState(role);
+  }
+
+  function selectEmployee(id: string | null) {
+    if (!id) {
+      setSelectedId(null);
+      setPinnedAgent(null);
+      return;
+    }
+    setSelectedId(id);
+    setLivePanelOpen(false);
+    const a = office?.agents.find((x) => x.id === id) || null;
+    if (a) setPinnedAgent(a);
   }
 
   async function mutate(label: string, run: () => Promise<Response>) {
@@ -217,7 +250,7 @@ export default function OfficeApp() {
       fetch("/api/tasks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "run_open", limit: 8 }),
+        body: JSON.stringify({ action: "run_open", limit: 3 }),
       })
     );
     if (data && typeof data.count === "number") {
@@ -402,7 +435,7 @@ export default function OfficeApp() {
               departments={office.departments}
               agents={office.agents}
               selectedId={selectedId}
-              onSelect={setSelectedId}
+              onSelect={selectEmployee}
             />
           )}
           {tab === "sim" && (
@@ -413,7 +446,7 @@ export default function OfficeApp() {
                 selectedId={selectedId}
                 liveAttendeeIds={office.liveMeeting?.attendeeIds || []}
                 liveActive={!!office.liveMeeting?.active}
-                onSelect={setSelectedId}
+                onSelect={selectEmployee}
               />
             </AppErrorBoundary>
           )}
@@ -421,7 +454,7 @@ export default function OfficeApp() {
             <div className="h-full overflow-y-auto">
               <OrgChart
                 nodes={office.orgChart || []}
-                onSelect={setSelectedId}
+                onSelect={selectEmployee}
               />
             </div>
           )}
@@ -540,7 +573,7 @@ export default function OfficeApp() {
                 <button
                   key={a.id}
                   type="button"
-                  onClick={() => setSelectedId(a.id)}
+                  onClick={() => selectEmployee(a.id)}
                   className={`flex w-full items-center justify-between rounded-xl px-2 py-1.5 text-right text-sm hover:bg-white/5 ${
                     selectedId === a.id ? "bg-white/10" : ""
                   }`}
@@ -560,15 +593,18 @@ export default function OfficeApp() {
         </aside>
       </div>
 
-      {!livePanelOpen && (
+      {/* Drawer is portaled to document.body — independent of office layout refresh */}
+      {selected && (
         <EmployeeDrawer
           agent={selected}
-          onClose={() => setSelectedId(null)}
-          onTaskDone={() => void refresh()}
+          onClose={() => selectEmployee(null)}
+          onTaskDone={() => {
+            /* avoid full office refresh mid-chat — drawer stays stable */
+          }}
         />
       )}
 
-      {livePanelOpen && office.liveMeeting?.active && (
+      {!selected && livePanelOpen && office.liveMeeting?.active && (
         <LiveMeetingPanel
           live={office.liveMeeting}
           onClose={() => setLivePanelOpen(false)}

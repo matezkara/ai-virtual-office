@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { assignAndRun } from "@/lib/executeWork";
 import { privateNoStore, requireOwner } from "@/lib/auth";
+import { AI_RATE, rateLimitAi } from "@/lib/rateLimit";
 import type { TaskDTO } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +11,14 @@ export const maxDuration = 60;
 export async function POST(req: NextRequest) {
   const identity = await requireOwner(req);
   if (identity instanceof Response) return identity;
+
+  const limited = rateLimitAi(
+    req,
+    "pipeline",
+    { perMinute: AI_RATE.pipelinePerMinute, perDay: AI_RATE.pipelinePerDay },
+    identity
+  );
+  if (limited) return limited;
 
   try {
     const body = await req.json().catch(() => ({}));
