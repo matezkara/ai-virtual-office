@@ -2,9 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { toReceptionDTO } from "@/lib/office";
 import { createReceptionRequest } from "@/lib/reception";
+import { assignAndRun } from "@/lib/executeWork";
 import { privateNoStore, requireAuth, requireOwner } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function GET(req: NextRequest) {
   const identity = await requireAuth(req);
@@ -17,7 +19,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json(rows.map(toReceptionDTO), { headers: privateNoStore });
 }
 
-/** Local/mock inbound + status updates (requires write token). */
+/** Local/mock inbound + status updates (open for personal public app). */
 export async function POST(req: NextRequest) {
   const identity = await requireOwner(req);
   if (identity instanceof Response) return identity;
@@ -34,6 +36,7 @@ export async function POST(req: NextRequest) {
         senderRef: body.senderRef,
         subject: body.subject || "طلب وارد",
         body: body.body || body.message || "",
+        execute: body.execute !== false,
       });
       return NextResponse.json(created, { status: 201, headers: privateNoStore });
     }
@@ -43,11 +46,43 @@ export async function POST(req: NextRequest) {
       if (!id) {
         return NextResponse.json({ error: "المعرّف مطلوب" }, { status: 400, headers: privateNoStore });
       }
+      const existing = await prisma.receptionRequest.findUnique({ where: { id } });
+      if (!existing) {
+        return NextResponse.json({ error: "الطلب غير موجود" }, { status: 404, headers: privateNoStore });
+      }
+
+      let notes = body.notes ?? existing.notes;
+      const nextStatus = body.status || existing.status;
+
+      if (nextStatus === "IN_PROGRESS" && existing.status === "NEW") {
+        const receptionist = await prisma.agent.findFirst({
+          where: {
+            officeRole: "reception",
+            status: { in: ["ACTIVE", "BUSY"] },
+          },
+          orderBy: { isDepartmentHead: "desc" },
+        });
+        if (receptionist) {
+          try {
+            const task = await assignAndRun({
+              title: `استقبال: ${existing.subject.slice(0, 80)}`,
+              description: `متابعة طلب استقبال\nالقناة: ${existing.channel}\n${existing.body}`,
+              assignedToId: receptionist.id,
+              createdBy: "reception",
+              stage: "reception",
+            });
+            notes = task.deliverable?.slice(0, 500) || notes;
+          } catch (e) {
+            console.error("reception follow-up", e);
+          }
+        }
+      }
+
       const updated = await prisma.receptionRequest.update({
         where: { id },
         data: {
-          status: body.status || undefined,
-          notes: body.notes ?? undefined,
+          status: nextStatus,
+          notes: notes ?? undefined,
           assignedTo: body.assignedTo ?? undefined,
           updatedAt: new Date(),
         },

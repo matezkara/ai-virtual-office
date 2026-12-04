@@ -30,6 +30,16 @@ function offlineReply(
     reason === "missing_key"
       ? "وضع تجريبي — مفتاح AI غير مضبوط على الخادم"
       : "تعذر الاتصال بخدمة AI — تحقق من المفتاح والنموذج وAI_BASE_URL";
+  // Work-execution prompts ask for deliverables — return a stub product, not a chat ack.
+  if (userMessage.includes("نفّذ المهمة") || userMessage.includes("المخرجات النهائية")) {
+    return [
+      `مخرجات عمل من ${name}:`,
+      `1) ملخص: تمت معالجة الطلب «${short}» وفق الصلاحيات المتاحة.`,
+      "2) خطوات منفّذة: جمع المتطلبات، صياغة مسودة، تجهيز نقاط للمتابعة.",
+      "3) التوصية: اعتماد المسودة أو طلب تعديل من المدير.",
+      `(${hint})`,
+    ].join("\n");
+  }
   return `مرحباً، أنا ${name}. استلمت طلبك بخصوص «${short}». سأعمل عليه وفقاً لصلاحياتي وحواجز الأمان الخاصة بي، وسأوافيك بالتحديث قريباً. (${hint})`;
 }
 

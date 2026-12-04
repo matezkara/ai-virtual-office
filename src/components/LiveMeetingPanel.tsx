@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Send, Volume2, X } from "lucide-react";
 import type { LiveMeetingState } from "@/lib/types";
 import { speakArabic } from "@/lib/gender";
-import { writeAuthHeaders } from "@/lib/writeToken";
 
 type Props = {
   live: LiveMeetingState;
@@ -33,12 +32,15 @@ export default function LiveMeetingPanel({ live, onClose, onRefresh }: Props) {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...writeAuthHeaders(),
         },
         body: JSON.stringify({ action: "speak", content: text.trim() }),
       });
-      const data = await res.json();
-      const msgs = data.live?.messages || [];
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        console.error("live speak", data?.error || res.status);
+        return;
+      }
+      const msgs = data?.live?.messages || [];
       const lastAgent = [...msgs].reverse().find((m: { sender: string }) => m.sender === "AGENT");
       if (lastAgent?.content && tts) speakArabic(lastAgent.content, null, lastAgent.agentName);
       onRefresh();
@@ -52,7 +54,6 @@ export default function LiveMeetingPanel({ live, onClose, onRefresh }: Props) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        ...writeAuthHeaders(),
       },
       body: JSON.stringify({ action: "end" }),
     });

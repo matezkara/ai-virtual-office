@@ -5,34 +5,106 @@ import { Mic, MicOff, Send, Volume2, X } from "lucide-react";
 import type { AgentDTO, MessageDTO } from "@/lib/types";
 import { speakArabic } from "@/lib/gender";
 import { levelLabel } from "@/lib/schedule";
-import { writeAuthHeaders } from "@/lib/writeToken";
 
 type Props = {
   agent: AgentDTO | null;
   onClose: () => void;
+  onTaskDone?: () => void;
 };
 
-export default function EmployeeDrawer({ agent, onClose }: Props) {
+function systemNote(agentId: string, content: string): MessageDTO {
+  return {
+    id: `sys-${Date.now()}`,
+    agentId,
+    sender: "SYSTEM",
+    content,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+export default function EmployeeDrawer({ agent, onClose, onTaskDone }: Props) {
   const [tab, setTab] = useState<"chat" | "profile">("chat");
   const [messages, setMessages] = useState<MessageDTO[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [taskBusy, setTaskBusy] = useState(false);
   const [listening, setListening] = useState(false);
   const [tts, setTts] = useState(true);
   const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
   const recRef = useRef<SpeechRecognition | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
+  async function runQuickTask() {
+    if (!agent || taskBusy || agent.status === "PENDING_APPROVAL") return;
+    setTaskBusy(true);
+    try {
+      const res = await fetch("/api/tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "assign_and_run",
+          title: `مهمة سريعة — ${agent.name}`,
+          description: `بصفتك ${agent.role}، أنجز مخرجاً عملياً قصيراً لليوم وافتحه للمراجعة.`,
+          assignedToId: agent.id,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setMessages((m) => [
+          ...m,
+          systemNote(
+            agent.id,
+            typeof data?.error === "string" ? data.error : "فشل تنفيذ المهمة"
+          ),
+        ]);
+        return;
+      }
+      if (typeof data?.deliverable === "string") {
+        setMessages((m) => [
+          ...m,
+          {
+            id: `task-${Date.now()}`,
+            agentId: agent.id,
+            sender: "AGENT",
+            content: `مخرجات المهمة:\n${data.deliverable}`,
+            createdAt: new Date().toISOString(),
+          },
+        ]);
+        setTab("chat");
+      }
+      onTaskDone?.();
+    } catch {
+      setMessages((m) => [
+        ...m,
+        systemNote(agent.id, "تعذر تنفيذ المهمة — أعد المحاولة"),
+      ]);
+    } finally {
+      setTaskBusy(false);
+    }
+  }
+
   useEffect(() => {
     if (!agent) return;
     const id = agent.id;
     setTab("chat");
     setMessages([]);
-    fetch(`/api/agents/${id}/chat`, { headers: { ...writeAuthHeaders() } })
-      .then((r) => r.json())
-      .then((d) => setMessages(Array.isArray(d) ? d : d.messages || []))
-      .catch(() => {});
-    fetch("/api/me", { headers: { ...writeAuthHeaders() } })
+    fetch(`/api/agents/${id}/chat`)
+      .then(async (r) => {
+        const d = await r.json().catch(() => null);
+        if (!r.ok) {
+          const err =
+            typeof d?.error === "string"
+              ? d.error
+              : "تعذر تحميل المحادثة";
+          setMessages([systemNote(id, err)]);
+          return;
+        }
+        setMessages(Array.isArray(d) ? d : d?.messages || []);
+      })
+      .catch(() => {
+        setMessages([systemNote(id, "تعذر الاتصال بالخادم لتحميل المحادثة")]);
+      });
+    fetch("/api/me")
       .then((r) => r.json())
       .then((d) => setAiConfigured(typeof d.aiConfigured === "boolean" ? d.aiConfigured : null))
       .catch(() => setAiConfigured(null));
@@ -62,12 +134,11 @@ export default function EmployeeDrawer({ agent, onClose }: Props) {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...writeAuthHeaders(),
         },
         body: JSON.stringify({ content }),
       });
-      const data = await res.json();
-      if (data.content) {
+      const data = await res.json().catch(() => null);
+      if (data?.content && typeof data.content === "string") {
         setMessages((m) => [
           ...m,
           {
@@ -79,7 +150,20 @@ export default function EmployeeDrawer({ agent, onClose }: Props) {
           },
         ]);
         if (tts) speakArabic(data.content, agent.gender, agent.name);
+        return;
       }
+      const err =
+        typeof data?.error === "string"
+          ? data.error
+          : res.ok
+            ? "لم يصل رد من الموظف — أعد المحاولة"
+            : `فشل الإرسال (${res.status})`;
+      setMessages((m) => [...m, systemNote(agent.id, err)]);
+    } catch {
+      setMessages((m) => [
+        ...m,
+        systemNote(agent.id, "تعذر الاتصال بالخادم — تحقق من الشبكة وأعد المحاولة"),
+      ]);
     } finally {
       setLoading(false);
     }
@@ -149,9 +233,19 @@ export default function EmployeeDrawer({ agent, onClose }: Props) {
         <>
           {aiConfigured === false && (
             <div className="border-b border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
-              مفتاح AI غير ظاهر على الخادم — أعد حفظ الأسرار ثم انشر التحديث، أو تحقق من قيمة AI_API_KEY.
+              مفتاح AI غير ظاهر على الخادم — الردود التجريبية فقط حتى تُربط أسرار AI_* ويُعاد النشر.
             </div>
           )}
+          <div className="border-b border-[var(--line)] px-3 py-2">
+            <button
+              type="button"
+              className="btn-primary w-full text-xs"
+              disabled={taskBusy || agent.status === "PENDING_APPROVAL" || loading}
+              onClick={() => void runQuickTask()}
+            >
+              {taskBusy ? "جاري التنفيذ…" : "كلّف ونفّذ مهمة الآن"}
+            </button>
+          </div>
           <div className="flex-1 space-y-2 overflow-y-auto p-3">
             {messages.map((m) => (
               <div

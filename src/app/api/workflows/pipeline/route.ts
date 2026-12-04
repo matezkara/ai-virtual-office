@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { toTaskDTO } from "@/lib/office";
+import { assignAndRun } from "@/lib/executeWork";
 import { privateNoStore, requireOwner } from "@/lib/auth";
+import type { TaskDTO } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
   const identity = await requireOwner(req);
@@ -11,11 +13,10 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json().catch(() => ({}));
-    const title = body.title || "دورة عمل متكاملة";
+    const title = (typeof body.title === "string" && body.title.trim()) || "دورة عمل متكاملة";
     const pipelineId = `pipe-${Date.now()}`;
 
-    const find = async (name: string) =>
-      prisma.agent.findFirst({ where: { name } });
+    const find = async (name: string) => prisma.agent.findFirst({ where: { name } });
 
     const fahd = await find("فهد");
     const ziyad = await find("د.زياد");
@@ -41,13 +42,13 @@ export async function POST(req: NextRequest) {
         stage: "research",
         agent: fahd || ziyad,
         title: `${title} — جمع معلومات`,
-        description: "فهد/زياد: جمع مصادر وتحليل أولي للفرصة.",
+        description: `حلّل الفرصة «${title}» وقدّم مصادر ورؤى أولية قابلة للتنفيذ.`,
       },
       {
         stage: "marketing",
         agent: tariq || sara,
         title: `${title} — صياغة تسويقية`,
-        description: "طارق/سارة: تحويل التحليل إلى زاوية حملة.",
+        description: `حوّل موضوع «${title}» إلى زاوية حملة ورسائل جمهور مستهدف.`,
       },
       {
         stage: "creative",
@@ -58,78 +59,85 @@ export async function POST(req: NextRequest) {
               ? omar
               : adam,
         title: `${title} — إنتاج إبداعي`,
-        description: "آدم/مريم/عمر: تصميم أو مونتاج أولي (يتخطى غير المفعّلين).",
+        description: `اقترح مفهوماً بصرياً/محتوى إبداعياً لحملة «${title}».`,
       },
       {
         stage: "quality",
         agent: salma,
         title: `${title} — مراجعة جودة`,
-        description: "سلمى: فحص المخرجات وفق معايير الجودة.",
+        description: `افحص جودة المخرجات المتوقعة لـ«${title}» وفق معايير الجودة.`,
       },
       {
         stage: "legal",
         agent: yasser,
         title: `${title} — مراجعة قانونية`,
-        description: "ياسر: امتثال وعقود إن لزم.",
+        description: `راجع مخاطر الامتثال والعقود المتعلقة بـ«${title}».`,
       },
       {
         stage: "comms",
         agent: lina,
         title: `${title} — رسالة تواصل`,
-        description: "لينا: صياغة رسالة علاقات/تواصل عند الحاجة.",
+        description: `صغ رسالة علاقات عامة قصيرة حول «${title}».`,
       },
       {
         stage: "finance",
         agent: hisham || nada,
         title: `${title} — مراجعة مالية`,
-        description: "هشام/ندى: تقدير التكلفة والامتثال للحواجز.",
+        description: `قدّر التكلفة والمخاطر المالية لـ«${title}» مع توصية للمدير.`,
         needsCeo: true,
       },
     ];
 
-    const created = [];
-    for (const s of stages) {
-      if (!s.agent) continue;
-      const task = await prisma.task.create({
-        data: {
+    const runnable = stages.filter((s) => s.agent);
+    const settled = await Promise.allSettled(
+      runnable.map((s) =>
+        assignAndRun({
           title: s.title,
           description: s.description,
-          assignedToId: s.agent.id,
+          assignedToId: s.agent!.id,
           createdBy: "CEO",
-          status: s.needsCeo ? "AWAITING_CEO_APPROVAL" : "IN_PROGRESS",
-          pipelineId,
           stage: s.stage,
-          deliverable: s.needsCeo
-            ? "تقدير تكلفة مبدئي — بانتظار موافقة CEO بسبب الحواجز المالية"
-            : null,
-        },
-        include: { assignedTo: { include: { department: true } } },
-      });
-      await prisma.agent.update({
-        where: { id: s.agent.id },
-        data: { status: "BUSY" },
-      });
-      await prisma.message.create({
-        data: {
-          agentId: s.agent.id,
-          sender: "SYSTEM",
-          content: `تم تكليفك بمرحلة «${s.stage}» من خط الأنابيب ${pipelineId}: ${s.title}`,
-        },
-      });
-      created.push(toTaskDTO(task, { includeSecrets: true }));
+          needsCeo: s.needsCeo,
+          pipelineId,
+        })
+      )
+    );
+
+    const created: TaskDTO[] = [];
+    const errors: string[] = [];
+    for (let i = 0; i < settled.length; i++) {
+      const r = settled[i];
+      if (r.status === "fulfilled") created.push(r.value);
+      else {
+        const reason = r.reason instanceof Error ? r.reason.message : String(r.reason);
+        errors.push(`${runnable[i].stage}: ${reason}`);
+      }
     }
+
+    const completed = created.filter((t) => t.status === "COMPLETED").length;
+    const awaiting = created.filter((t) => t.status === "AWAITING_CEO_APPROVAL").length;
 
     return NextResponse.json(
       {
         pipelineId,
         title,
         tasks: created,
-        note: "المراحل الإبداعية تتخطى مريم/عمر إن كانا PENDING_APPROVAL",
+        errors: errors.length ? errors : undefined,
+        summary: {
+          stages: created.length,
+          completed,
+          awaitingCeo: awaiting,
+        },
+        note:
+          created.length === 0
+            ? "لم تُنفَّذ أي مرحلة — تحقق من الموظفين أو مفتاح AI"
+            : `الموظفون أنجزوا ${completed} مخرجاً، و${awaiting} بانتظار موافقتك في صندوق المدير`,
       },
       { headers: privateNoStore }
     );
   } catch (e) {
     console.error(e);
-    return NextResponse.json({ error: "فشل تشغيل خط الأنابيب" }, { status: 500, headers: privateNoStore });
+    const msg = e instanceof Error ? e.message : "فشل تشغيل خط الأنابيب";
+    return NextResponse.json({ error: msg }, { status: 500, headers: privateNoStore });
   }
 }
