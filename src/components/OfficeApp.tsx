@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Briefcase,
   CheckCircle2,
+  KeyRound,
   LayoutDashboard,
   Loader2,
   Megaphone,
@@ -12,6 +13,11 @@ import {
   Workflow,
 } from "lucide-react";
 import type { AgentDTO, OfficeState } from "@/lib/types";
+import {
+  getWriteToken,
+  setWriteToken,
+  writeAuthHeaders,
+} from "@/lib/writeToken";
 import AppErrorBoundary from "./AppErrorBoundary";
 import FloorPlan from "./FloorPlan";
 import EmployeeDrawer from "./EmployeeDrawer";
@@ -30,6 +36,30 @@ export default function OfficeApp() {
   const [meetingOpen, setMeetingOpen] = useState(false);
   const [livePanelOpen, setLivePanelOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [writeTokenInput, setWriteTokenInput] = useState("");
+  const [canWrite, setCanWrite] = useState(false);
+  const [writeConfigured, setWriteConfigured] = useState(true);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setWriteTokenInput(getWriteToken());
+  }, []);
+
+  const refreshWriteStatus = useCallback(async () => {
+    try {
+      const res = await fetch("/api/me", {
+        cache: "no-store",
+        headers: { ...writeAuthHeaders() },
+      });
+      const d = await res.json().catch(() => null);
+      if (d && typeof d === "object") {
+        setCanWrite(d.canWrite === true);
+        setWriteConfigured(d.writeConfigured !== false);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
 
   const refresh = useCallback(async () => {
     const ctrl = new AbortController();
@@ -38,6 +68,7 @@ export default function OfficeApp() {
       const res = await fetch("/api/office", {
         cache: "no-store",
         signal: ctrl.signal,
+        headers: { ...writeAuthHeaders() },
       });
       const data = await res.json().catch(() => null);
       const valid =
@@ -54,11 +85,9 @@ export default function OfficeApp() {
           setLoadError(
             typeof data?.error === "string"
               ? data.error
-              : res.status === 401
-                ? "يلزم تسجيل الدخول لعرض المكتب"
-                : res.status === 503
-                  ? "قاعدة البيانات غير جاهزة — أعد المحاولة"
-                  : "تعذر تحميل بيانات المكتب"
+              : res.status === 503
+                ? "قاعدة البيانات غير جاهزة — أعد المحاولة"
+                : "تعذر تحميل بيانات المكتب"
           );
           return null;
         });
@@ -67,6 +96,7 @@ export default function OfficeApp() {
       setLoadError(null);
       setOffice(data as OfficeState);
       if (data.liveMeeting?.active) setLivePanelOpen(true);
+      void refreshWriteStatus();
     } catch (e) {
       setOffice((prev) => {
         if (prev) return prev;
@@ -81,7 +111,7 @@ export default function OfficeApp() {
       clearTimeout(timer);
       setLoading(false);
     }
-  }, []);
+  }, [refreshWriteStatus]);
 
   useEffect(() => {
     void refresh();
@@ -97,42 +127,64 @@ export default function OfficeApp() {
   const awaiting = office?.tasks.filter((t) => t.status === "AWAITING_CEO_APPROVAL") || [];
   const pendingHires = office?.agents.filter((a) => a.status === "PENDING_APPROVAL") || [];
 
-  async function approveHire(id: string) {
+  function saveWriteToken() {
+    setWriteToken(writeTokenInput);
+    setActionError(null);
+    void refreshWriteStatus();
+    void refresh();
+  }
+
+  async function mutate(label: string, run: () => Promise<Response>) {
     setBusy(true);
+    setActionError(null);
     try {
-      await fetch(`/api/agents/${id}/approve`, { method: "POST" });
+      const res = await run();
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setActionError(
+          typeof data?.error === "string" ? data.error : `فشل: ${label}`
+        );
+        return;
+      }
       await refresh();
     } finally {
       setBusy(false);
     }
   }
 
-  async function decideTask(id: string, approve: boolean) {
-    setBusy(true);
-    try {
-      await fetch("/api/tasks", {
+  async function approveHire(id: string) {
+    await mutate("اعتماد التعيين", () =>
+      fetch(`/api/agents/${id}/approve`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...writeAuthHeaders() },
+      })
+    );
+  }
+
+  async function decideTask(id: string, approve: boolean) {
+    await mutate(approve ? "موافقة" : "رفض", () =>
+      fetch("/api/tasks", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...writeAuthHeaders(),
+        },
         body: JSON.stringify({
           action: approve ? "approve" : "reject",
           taskId: id,
           approvalNote: approve ? "موافقة CEO" : "مرفوض من CEO",
         }),
-      });
-      await refresh();
-    } finally {
-      setBusy(false);
-    }
+      })
+    );
   }
 
   async function runPipeline() {
-    setBusy(true);
-    try {
-      await fetch("/api/workflows/pipeline", { method: "POST" });
-      await refresh();
-    } finally {
-      setBusy(false);
-    }
+    await mutate("دورة العمل", () =>
+      fetch("/api/workflows/pipeline", {
+        method: "POST",
+        headers: { ...writeAuthHeaders() },
+      })
+    );
   }
 
   if (loading && !office) {
@@ -162,9 +214,27 @@ export default function OfficeApp() {
       <header className="panel flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <div>
           <h1 className="text-xl font-black tracking-tight md:text-2xl">المكتب الافتراضي الذكي</h1>
-          <p className="text-xs text-[var(--muted)]">لوحة تنفيذية عربية · محاكاة ثلاثية الأبعاد</p>
+          <p className="text-xs text-[var(--muted)]">لوحة تنفيذية عربية · محاكاة خفيفة</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-1.5 text-xs text-[var(--muted)]">
+            <KeyRound className="h-3.5 w-3.5 shrink-0" />
+            <span className="sr-only">رمز الكتابة</span>
+            <input
+              type="password"
+              autoComplete="off"
+              placeholder="رمز الكتابة"
+              value={writeTokenInput}
+              onChange={(e) => setWriteTokenInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") saveWriteToken();
+              }}
+              className="w-28 rounded-lg border border-[var(--line)] bg-black/20 px-2 py-1.5 text-sm md:w-36"
+            />
+            <button type="button" className="btn-ghost text-xs" onClick={saveWriteToken}>
+              حفظ
+            </button>
+          </label>
           <button type="button" className="btn-ghost" onClick={() => void refresh()}>
             <RefreshCw className="h-4 w-4" /> تحديث
           </button>
@@ -179,6 +249,16 @@ export default function OfficeApp() {
           </button>
         </div>
       </header>
+
+      {(!writeConfigured || !canWrite || actionError) && (
+        <p className="rounded-xl border border-[var(--line)] bg-black/20 px-3 py-2 text-xs text-amber-200/90">
+          {actionError
+            ? actionError
+            : !writeConfigured
+              ? "وضع العرض فقط — أضف OFFICE_WRITE_TOKEN في أسرار التطبيق ثم أعد النشر للتعديل والذكاء الاصطناعي."
+              : "أدخل رمز الكتابة أعلاه ثم اضغط حفظ لتفعيل التعيين والاجتماعات والمحادثة."}
+        </p>
+      )}
 
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4 lg:grid-cols-7">
         {[

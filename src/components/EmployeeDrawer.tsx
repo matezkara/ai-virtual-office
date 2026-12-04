@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Send, Volume2, X } from "lucide-react";
 import type { AgentDTO, MessageDTO } from "@/lib/types";
 import { speakArabic } from "@/lib/gender";
+import { writeAuthHeaders } from "@/lib/writeToken";
 
 type Props = {
   agent: AgentDTO | null;
@@ -26,11 +27,11 @@ export default function EmployeeDrawer({ agent, onClose }: Props) {
     const id = agent.id;
     setTab("chat");
     setMessages([]);
-    fetch(`/api/agents/${id}/chat`)
+    fetch(`/api/agents/${id}/chat`, { headers: { ...writeAuthHeaders() } })
       .then((r) => r.json())
       .then((d) => setMessages(Array.isArray(d) ? d : d.messages || []))
       .catch(() => {});
-    fetch("/api/me")
+    fetch("/api/me", { headers: { ...writeAuthHeaders() } })
       .then((r) => r.json())
       .then((d) => setAiConfigured(typeof d.aiConfigured === "boolean" ? d.aiConfigured : null))
       .catch(() => setAiConfigured(null));
@@ -58,7 +59,10 @@ export default function EmployeeDrawer({ agent, onClose }: Props) {
     try {
       const res = await fetch(`/api/agents/${agent.id}/chat`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...writeAuthHeaders(),
+        },
         body: JSON.stringify({ content }),
       });
       const data = await res.json();
