@@ -47,7 +47,11 @@ function targetFor(
     return { x: desk.x, z: desk.z + 0.45 };
   }
   if (phase === "break") return loungeFor(agent.id);
-  if (phase === "idle") return idleFor(agent.id);
+  // Off-shift: stay at own desk (idle clothing) — avoid corridor pile-ups
+  if (phase === "idle") {
+    const desk = deskFor(agent.name);
+    return { x: desk.x, z: desk.z + 0.15 };
+  }
   return deskFor(agent.name);
 }
 
