@@ -3,13 +3,14 @@ import { prisma } from "@/lib/prisma";
 import { toReceptionDTO } from "@/lib/office";
 import { createReceptionRequest } from "@/lib/reception";
 import { assignAndRun } from "@/lib/executeWork";
-import { privateNoStore, requireAuth, requireOwner } from "@/lib/auth";
+import { privateNoStore, requireOwner } from "@/lib/auth";
+import { AI_RATE, rateLimit } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(req: NextRequest) {
-  const identity = await requireAuth(req);
+  const identity = await requireOwner(req);
   if (identity instanceof Response) return identity;
 
   const rows = await prisma.receptionRequest.findMany({
@@ -19,10 +20,18 @@ export async function GET(req: NextRequest) {
   return NextResponse.json(rows.map(toReceptionDTO), { headers: privateNoStore });
 }
 
-/** Local/mock inbound + status updates (open for personal public app). */
+/** Inbound + status updates — signed-in Cursor identity required. */
 export async function POST(req: NextRequest) {
   const identity = await requireOwner(req);
   if (identity instanceof Response) return identity;
+
+  const limited = rateLimit(
+    req,
+    "reception",
+    { limit: AI_RATE.mutatePerMinute, windowMs: 60_000 },
+    identity
+  );
+  if (limited) return limited;
 
   try {
     const body = await req.json();

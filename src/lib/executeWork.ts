@@ -236,7 +236,8 @@ export async function assignAndRun(input: {
 }
 
 /** Execute every open IN_PROGRESS / PENDING task that still needs work (no deliverable). */
-export async function executeOpenWork(limit = 8): Promise<TaskDTO[]> {
+export async function executeOpenWork(limit = 3): Promise<TaskDTO[]> {
+  const take = Math.min(Math.max(1, Math.floor(limit) || 1), 3);
   const open = await prisma.task.findMany({
     where: {
       status: { in: ["PENDING", "IN_PROGRESS"] },
@@ -244,7 +245,7 @@ export async function executeOpenWork(limit = 8): Promise<TaskDTO[]> {
       OR: [{ deliverable: null }, { deliverable: "" }],
     },
     orderBy: { createdAt: "asc" },
-    take: limit,
+    take,
   });
 
   const out: TaskDTO[] = [];

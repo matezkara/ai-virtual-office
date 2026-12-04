@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { toAgentDTO } from "@/lib/office";
 import { privateNoStore, requireOwner } from "@/lib/auth";
+import { AI_RATE, rateLimit } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,14 @@ export async function POST(
 ) {
   const identity = await requireOwner(req);
   if (identity instanceof Response) return identity;
+
+  const limited = rateLimit(
+    req,
+    "approve",
+    { limit: AI_RATE.mutatePerMinute, windowMs: 60_000 },
+    identity
+  );
+  if (limited) return limited;
 
   try {
     const agent = await prisma.agent.findUnique({ where: { id: params.id } });

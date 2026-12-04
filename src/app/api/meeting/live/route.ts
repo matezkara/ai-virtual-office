@@ -8,13 +8,13 @@ import {
   matchSpecialistsByTopic,
   startLiveMeeting,
 } from "@/lib/liveMeeting";
-import { privateNoStore, requireAuth, requireOwner } from "@/lib/auth";
-import { rateLimit } from "@/lib/rateLimit";
+import { privateNoStore, requireOwner } from "@/lib/auth";
+import { AI_RATE, rateLimitAi } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const identity = await requireAuth(req);
+  const identity = await requireOwner(req);
   if (identity instanceof Response) return identity;
 
   return NextResponse.json({ live: getLiveMeeting() }, { headers: privateNoStore });
@@ -24,7 +24,15 @@ export async function POST(req: NextRequest) {
   const identity = await requireOwner(req);
   if (identity instanceof Response) return identity;
 
-  const limited = rateLimit(req, "meeting-live", { limit: 40, windowMs: 60_000 });
+  const limited = rateLimitAi(
+    req,
+    "meeting-live",
+    {
+      perMinute: AI_RATE.meetingLivePerMinute,
+      perDay: AI_RATE.meetingLivePerDay,
+    },
+    identity
+  );
   if (limited) return limited;
 
   try {

@@ -250,7 +250,7 @@ export default function OfficeApp() {
       fetch("/api/tasks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "run_open", limit: 8 }),
+        body: JSON.stringify({ action: "run_open", limit: 3 }),
       })
     );
     if (data && typeof data.count === "number") {

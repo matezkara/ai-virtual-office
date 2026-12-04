@@ -8,8 +8,8 @@ import {
   executeTask,
   TaskNotFoundError,
 } from "@/lib/executeWork";
-import { privateNoStore, requireAuth, requireOwner } from "@/lib/auth";
-import { rateLimit } from "@/lib/rateLimit";
+import { privateNoStore, requireOwner } from "@/lib/auth";
+import { AI_RATE, clampRunOpenLimit, rateLimit, rateLimitAi } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -23,16 +23,15 @@ function isMissingRecord(e: unknown): boolean {
 }
 
 export async function GET(request: NextRequest) {
-  const identity = await requireAuth(request);
+  const identity = await requireOwner(request);
   if (identity instanceof Response) return identity;
 
   const tasks = await prisma.task.findMany({
     include: { assignedTo: { include: { department: true } } },
     orderBy: { updatedAt: "desc" },
   });
-  const opts = { includeSecrets: true };
   return NextResponse.json(
-    tasks.map((t) => toTaskDTO(t, opts)),
+    tasks.map((t) => toTaskDTO(t, { includeSecrets: true })),
     { headers: privateNoStore }
   );
 }
@@ -62,7 +61,20 @@ export async function POST(req: NextRequest) {
       (!action && assignedToId && body.run !== false);
 
     if (aiAction) {
-      const limited = rateLimit(req, "task-ai", { limit: 12, windowMs: 60_000 });
+      const limited = rateLimitAi(
+        req,
+        "task-ai",
+        { perMinute: AI_RATE.taskAiPerMinute, perDay: AI_RATE.taskAiPerDay },
+        identity
+      );
+      if (limited) return limited;
+    } else {
+      const limited = rateLimit(
+        req,
+        "task-mutate",
+        { limit: AI_RATE.mutatePerMinute, windowMs: 60_000 },
+        identity
+      );
       if (limited) return limited;
     }
 
@@ -72,10 +84,10 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "run_open") {
-      const rawLimit = typeof body.limit === "number" ? body.limit : 5;
-      const results = await executeOpenWork(Math.min(Math.max(1, rawLimit), 5));
+      const limit = clampRunOpenLimit(body.limit);
+      const results = await executeOpenWork(limit);
       return NextResponse.json(
-        { count: results.length, tasks: results },
+        { count: results.length, tasks: results, limit },
         { headers: privateNoStore }
       );
     }
