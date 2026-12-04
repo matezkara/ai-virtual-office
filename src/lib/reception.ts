@@ -1,5 +1,7 @@
 import { prisma } from "./prisma";
 import { toReceptionDTO } from "./office";
+import { assignAndRun } from "./executeWork";
+import type { TaskDTO } from "./types";
 
 export async function createReceptionRequest(input: {
   channel: string;
@@ -8,8 +10,9 @@ export async function createReceptionRequest(input: {
   senderRef?: string | null;
   subject: string;
   body: string;
+  /** When true (default), receptionist immediately produces a work product. */
+  execute?: boolean;
 }) {
-  // Prefer on-duty reception head / agent
   const receptionists = await prisma.agent.findMany({
     where: {
       officeRole: "reception",
@@ -43,5 +46,29 @@ export async function createReceptionRequest(input: {
     });
   }
 
-  return toReceptionDTO(row);
+  let task: TaskDTO | null = null;
+  if (head && input.execute !== false) {
+    try {
+      task = await assignAndRun({
+        title: `استقبال: ${input.subject.slice(0, 80)}`,
+        description: `قناة: ${input.channel}\nالمرسل: ${input.senderName || "غير معروف"}\nالموضوع: ${input.subject}\nالنص:\n${input.body}\n\nصغ رد استقبال مهني وخطوات المتابعة الداخلية.`,
+        assignedToId: head.id,
+        createdBy: `reception:${input.channel}`,
+        stage: "reception",
+      });
+      await prisma.receptionRequest.update({
+        where: { id: row.id },
+        data: {
+          status: "IN_PROGRESS",
+          notes: task.deliverable?.slice(0, 500) || null,
+          updatedAt: new Date(),
+        },
+      });
+    } catch (e) {
+      console.error("reception execute", e);
+    }
+  }
+
+  const fresh = await prisma.receptionRequest.findUniqueOrThrow({ where: { id: row.id } });
+  return { ...toReceptionDTO(fresh), task };
 }

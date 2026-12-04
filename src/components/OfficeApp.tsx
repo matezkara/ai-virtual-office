@@ -6,21 +6,16 @@ import {
   CheckCircle2,
   GitBranch,
   Inbox,
-  KeyRound,
   LayoutDashboard,
   Loader2,
   Megaphone,
+  Play,
   RefreshCw,
   Shield,
   Users,
   Workflow,
 } from "lucide-react";
-import type { AgentDTO, OfficeRole, OfficeState } from "@/lib/types";
-import {
-  getWriteToken,
-  setWriteToken,
-  writeAuthHeaders,
-} from "@/lib/writeToken";
+import type { AgentDTO, OfficeRole, OfficeState, TaskDTO } from "@/lib/types";
 import {
   canDo,
   getPanelRole,
@@ -49,31 +44,12 @@ export default function OfficeApp() {
   const [meetingOpen, setMeetingOpen] = useState(false);
   const [livePanelOpen, setLivePanelOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [writeTokenInput, setWriteTokenInput] = useState("");
-  const [canWrite, setCanWrite] = useState(false);
-  const [writeConfigured, setWriteConfigured] = useState(true);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [workNote, setWorkNote] = useState<string | null>(null);
   const [panelRole, setPanelRoleState] = useState<OfficeRole>("admin");
 
   useEffect(() => {
-    setWriteTokenInput(getWriteToken());
     setPanelRoleState(getPanelRole());
-  }, []);
-
-  const refreshWriteStatus = useCallback(async () => {
-    try {
-      const res = await fetch("/api/me", {
-        cache: "no-store",
-        headers: { ...writeAuthHeaders() },
-      });
-      const d = await res.json().catch(() => null);
-      if (d && typeof d === "object") {
-        setCanWrite(d.canWrite === true);
-        setWriteConfigured(d.writeConfigured !== false);
-      }
-    } catch {
-      /* ignore */
-    }
   }, []);
 
   const refresh = useCallback(async () => {
@@ -83,7 +59,6 @@ export default function OfficeApp() {
       const res = await fetch("/api/office", {
         cache: "no-store",
         signal: ctrl.signal,
-        headers: { ...writeAuthHeaders() },
       });
       const data = await res.json().catch(() => null);
       const valid =
@@ -111,7 +86,6 @@ export default function OfficeApp() {
       setLoadError(null);
       setOffice(data as OfficeState);
       if (data.liveMeeting?.active) setLivePanelOpen(true);
-      void refreshWriteStatus();
     } catch (e) {
       setOffice((prev) => {
         if (prev) return prev;
@@ -126,7 +100,7 @@ export default function OfficeApp() {
       clearTimeout(timer);
       setLoading(false);
     }
-  }, [refreshWriteStatus]);
+  }, []);
 
   useEffect(() => {
     void refresh();
@@ -141,19 +115,27 @@ export default function OfficeApp() {
 
   const awaiting = office?.tasks.filter((t) => t.status === "AWAITING_CEO_APPROVAL") || [];
   const pendingHires = office?.agents.filter((a) => a.status === "PENDING_APPROVAL") || [];
+  const recentDone = useMemo(() => {
+    if (!office) return [] as TaskDTO[];
+    return office.tasks
+      .filter((t) => t.deliverable && (t.status === "COMPLETED" || t.status === "AWAITING_CEO_APPROVAL"))
+      .slice(0, 8);
+  }, [office]);
+  const stuckOpen = useMemo(() => {
+    if (!office) return 0;
+    return office.tasks.filter(
+      (t) =>
+        (t.status === "PENDING" || t.status === "IN_PROGRESS") &&
+        t.assignedToId &&
+        !t.deliverable
+    ).length;
+  }, [office]);
 
-  const allowHire = canWrite && canDo(panelRole, "hire");
-  const allowApprove = canWrite && canDo(panelRole, "approve");
-  const allowPipeline = canWrite && canDo(panelRole, "pipeline");
-  const allowMeeting = canWrite && canDo(panelRole, "meeting");
-  const allowReception = canWrite && canDo(panelRole, "reception");
-
-  function saveWriteToken() {
-    setWriteToken(writeTokenInput);
-    setActionError(null);
-    void refreshWriteStatus();
-    void refresh();
-  }
+  const allowHire = canDo(panelRole, "hire");
+  const allowApprove = canDo(panelRole, "approve");
+  const allowPipeline = canDo(panelRole, "pipeline");
+  const allowMeeting = canDo(panelRole, "meeting");
+  const allowReception = canDo(panelRole, "reception");
 
   function changeRole(role: OfficeRole) {
     setPanelRole(role);
@@ -170,9 +152,10 @@ export default function OfficeApp() {
         setActionError(
           typeof data?.error === "string" ? data.error : `فشل: ${label}`
         );
-        return;
+        return null;
       }
       await refresh();
+      return data;
     } finally {
       setBusy(false);
     }
@@ -186,7 +169,6 @@ export default function OfficeApp() {
     await mutate("اعتماد التعيين", () =>
       fetch(`/api/agents/${id}/approve`, {
         method: "POST",
-        headers: { ...writeAuthHeaders() },
       })
     );
   }
@@ -201,7 +183,6 @@ export default function OfficeApp() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...writeAuthHeaders(),
         },
         body: JSON.stringify({
           action: approve ? "approve" : "reject",
@@ -217,12 +198,59 @@ export default function OfficeApp() {
       setActionError("صلاحيتك لا تسمح بتشغيل دورة العمل");
       return;
     }
-    await mutate("دورة العمل", () =>
+    setWorkNote("جاري تنفيذ المهام على الموظفين… قد يستغرق أقل من دقيقة");
+    const data = await mutate("دورة العمل", () =>
       fetch("/api/workflows/pipeline", {
         method: "POST",
-        headers: { ...writeAuthHeaders() },
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: "إطلاق حملة المكتب الافتراضي" }),
       })
     );
+    if (data?.note) setWorkNote(String(data.note));
+    else if (data) setWorkNote("اكتملت دورة العمل — راجع المخرجات أدناه والمحاكي");
+  }
+
+  async function runStuck() {
+    if (!allowPipeline) return;
+    setWorkNote("جاري إنهاء المهام المعلّقة…");
+    const data = await mutate("تنفيذ معلّق", () =>
+      fetch("/api/tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "run_open", limit: 8 }),
+      })
+    );
+    if (data && typeof data.count === "number") {
+      setWorkNote(
+        data.count > 0
+          ? `أُنجزت ${data.count} مهمة معلّقة بمخرجات ظاهرة في القائمة`
+          : "لا توجد مهام معلّقة للتنفيذ"
+      );
+    }
+  }
+
+  async function assignSelected(brief: string) {
+    if (!selected || !allowPipeline) return;
+    if (selected.status === "PENDING_APPROVAL") {
+      setActionError("اعتمد الموظف أولاً قبل تكليفه");
+      return;
+    }
+    setWorkNote(`جاري تنفيذ مهمة على ${selected.name}…`);
+    const data = await mutate("تكليف", () =>
+      fetch("/api/tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "assign_and_run",
+          title: brief.slice(0, 80) || `مهمة لـ ${selected.name}`,
+          description: brief || "نفّذ مهمة عمل مختصرة وقدّم مخرجاً واضحاً.",
+          assignedToId: selected.id,
+        }),
+      })
+    );
+    if (data?.deliverable) {
+      setWorkNote(`${selected.name} أنجز: ${String(data.deliverable).slice(0, 180)}…`);
+    }
   }
 
   if (loading && !office) {
@@ -253,28 +281,10 @@ export default function OfficeApp() {
         <div>
           <h1 className="text-xl font-black tracking-tight md:text-2xl">المكتب الافتراضي الذكي</h1>
           <p className="text-xs text-[var(--muted)]">
-            شركة حقيقية · 24 ساعة · قانوني · جودة · استقبال · مخطط علوي
+            افتح الموقع → شغّل دورة عمل أو كلّف موظفاً → شاهد التنفيذ والمخرجات في القائمة والمحاكي
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-1.5 text-xs text-[var(--muted)]">
-            <KeyRound className="h-3.5 w-3.5 shrink-0" />
-            <span className="sr-only">رمز الكتابة</span>
-            <input
-              type="password"
-              autoComplete="off"
-              placeholder="رمز الكتابة"
-              value={writeTokenInput}
-              onChange={(e) => setWriteTokenInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") saveWriteToken();
-              }}
-              className="w-28 rounded-lg border border-[var(--line)] bg-black/20 px-2 py-1.5 text-sm md:w-36"
-            />
-            <button type="button" className="btn-ghost text-xs" onClick={saveWriteToken}>
-              حفظ
-            </button>
-          </label>
           <label className="flex items-center gap-1.5 text-xs text-[var(--muted)]">
             <Shield className="h-3.5 w-3.5" />
             <select
@@ -303,6 +313,16 @@ export default function OfficeApp() {
               <Megaphone className="h-4 w-4" /> اجتماع
             </button>
           )}
+          {allowPipeline && stuckOpen > 0 && (
+            <button
+              type="button"
+              className="btn-ghost"
+              disabled={busy}
+              onClick={() => void runStuck()}
+            >
+              <Play className="h-4 w-4" /> نفّذ المعلّق ({stuckOpen})
+            </button>
+          )}
           {allowPipeline && (
             <button
               type="button"
@@ -310,19 +330,21 @@ export default function OfficeApp() {
               disabled={busy}
               onClick={() => void runPipeline()}
             >
-              <Workflow className="h-4 w-4" /> تشغيل دورة عمل متكاملة
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Workflow className="h-4 w-4" />}
+              تشغيل دورة عمل متكاملة
             </button>
           )}
         </div>
       </header>
 
-      {(!writeConfigured || !canWrite || actionError) && (
+      <div className="rounded-xl border border-teal-500/30 bg-teal-500/10 px-3 py-2 text-xs text-teal-50/95">
+        لا حاجة لأي رمز أو سر إضافي للردود أو التنفيذ — اضغط «تشغيل دورة عمل متكاملة» أو اختر موظفاً وكلّفه.
+        تليجرام اختياري لاحقاً.
+      </div>
+
+      {(actionError || workNote) && (
         <p className="rounded-xl border border-[var(--line)] bg-black/20 px-3 py-2 text-xs text-amber-200/90">
-          {actionError
-            ? actionError
-            : !writeConfigured
-              ? "وضع العرض فقط — أضف OFFICE_WRITE_TOKEN في أسرار التطبيق ثم أعد النشر للتعديل والذكاء الاصطناعي."
-              : "أدخل رمز الكتابة أعلاه ثم اضغط حفظ لتفعيل التعيين والاجتماعات والمحادثة."}
+          {actionError || workNote}
         </p>
       )}
 
@@ -443,6 +465,12 @@ export default function OfficeApp() {
                 <div key={t.id} className="rounded-xl border border-[var(--line)] p-2 text-sm">
                   <div className="font-semibold">{t.title}</div>
                   <div className="text-xs text-[var(--muted)]">{t.description}</div>
+                  {t.deliverable && (
+                    <p className="mt-1 whitespace-pre-wrap text-[11px] text-teal-100/90">
+                      {t.deliverable.slice(0, 220)}
+                      {t.deliverable.length > 220 ? "…" : ""}
+                    </p>
+                  )}
                   {allowApprove && (
                     <div className="mt-2 flex gap-2">
                       <button
@@ -468,9 +496,46 @@ export default function OfficeApp() {
             </div>
           </div>
 
+          <div className="panel p-3">
+            <h2 className="mb-2 text-sm font-bold">نتائج العمل الأخيرة</h2>
+            <div className="max-h-52 space-y-2 overflow-y-auto">
+              {recentDone.length === 0 && (
+                <p className="text-xs text-[var(--muted)]">
+                  لا مخرجات بعد — شغّل دورة العمل أو كلّف موظفاً من القائمة.
+                </p>
+              )}
+              {recentDone.map((t) => (
+                <div key={t.id} className="rounded-xl border border-[var(--line)] p-2 text-xs">
+                  <div className="font-semibold text-sm">
+                    {t.assignedTo?.name || "—"} · {t.status === "COMPLETED" ? "مكتمل" : "بانتظارك"}
+                  </div>
+                  <div className="text-[var(--muted)]">{t.title}</div>
+                  <p className="mt-1 whitespace-pre-wrap text-teal-100/90">
+                    {(t.deliverable || "").slice(0, 260)}
+                    {(t.deliverable || "").length > 260 ? "…" : ""}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+
           <div className="panel flex-1 overflow-hidden p-3">
             <h2 className="mb-2 text-sm font-bold">الموظفون</h2>
-            <div className="max-h-[360px] space-y-1 overflow-y-auto">
+            {selected && allowPipeline && (
+              <button
+                type="button"
+                className="btn-primary mb-2 w-full text-xs"
+                disabled={busy || selected.status === "PENDING_APPROVAL"}
+                onClick={() =>
+                  void assignSelected(
+                    `أعد ملخص عمل مهني قصير كمخرجات لمهمتك كـ${selected.role} اليوم.`
+                  )
+                }
+              >
+                <Play className="h-3.5 w-3.5" /> كلّف {selected.name} ونفّذ الآن
+              </button>
+            )}
+            <div className="max-h-[280px] space-y-1 overflow-y-auto">
               {office.agents.map((a: AgentDTO) => (
                 <button
                   key={a.id}
@@ -495,7 +560,13 @@ export default function OfficeApp() {
         </aside>
       </div>
 
-      {!livePanelOpen && <EmployeeDrawer agent={selected} onClose={() => setSelectedId(null)} />}
+      {!livePanelOpen && (
+        <EmployeeDrawer
+          agent={selected}
+          onClose={() => setSelectedId(null)}
+          onTaskDone={() => void refresh()}
+        />
+      )}
 
       {livePanelOpen && office.liveMeeting?.active && (
         <LiveMeetingPanel

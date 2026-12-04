@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import { X } from "lucide-react";
 import type { AgentDTO } from "@/lib/types";
-import { writeAuthHeaders } from "@/lib/writeToken";
 
 type Props = {
   open: boolean;
@@ -52,7 +51,6 @@ export default function MeetingModal({
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            ...writeAuthHeaders(),
           },
           body: JSON.stringify({
             action: "start",
@@ -72,7 +70,6 @@ export default function MeetingModal({
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            ...writeAuthHeaders(),
           },
           body: JSON.stringify({ topic, mode }),
         });

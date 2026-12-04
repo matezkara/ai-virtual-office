@@ -10,7 +10,7 @@ export type PanelAction =
   | "reception"
   | "admin";
 
-/** Simple RBAC on top of write token — role from sessionStorage. */
+/** Simple client-side panel RBAC — role from sessionStorage. */
 const ROLE_ACTIONS: Record<OfficeRole, PanelAction[]> = {
   admin: ["view", "mutate", "hire", "approve", "pipeline", "meeting", "reception", "admin"],
   reception: ["view", "mutate", "reception", "meeting"],

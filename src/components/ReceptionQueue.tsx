@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { Inbox, MessageCircle, Phone } from "lucide-react";
 import type { ReceptionRequestDTO } from "@/lib/types";
-import { writeAuthHeaders } from "@/lib/writeToken";
 
 type Props = {
   items: ReceptionRequestDTO[];
@@ -39,7 +38,6 @@ export default function ReceptionQueue({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...writeAuthHeaders(),
         },
         body: JSON.stringify({ action: "update", id, status }),
       });
@@ -57,7 +55,6 @@ export default function ReceptionQueue({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...writeAuthHeaders(),
         },
         body: JSON.stringify({
           action: "create",

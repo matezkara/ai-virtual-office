@@ -1,11 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getIdentity } from "../../../../cursor/identity";
 import { isAiConfigured } from "@/lib/ai";
-import {
-  hasWriteAccess,
-  privateNoStore,
-  writeTokenConfigured,
-} from "@/lib/auth";
+import { privateNoStore } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -17,14 +13,15 @@ export async function GET(request: NextRequest) {
     sub: string | null;
     userId: number | null;
     aiConfigured: boolean;
+    /** Always true — personal public app, no write token. */
     writeConfigured: boolean;
     canWrite: boolean;
   } = {
     sub: null,
     userId: null,
     aiConfigured: isAiConfigured(),
-    writeConfigured: writeTokenConfigured(),
-    canWrite: hasWriteAccess(request),
+    writeConfigured: true,
+    canWrite: true,
   };
 
   if (identity.verified) {
