@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Inbox, MessageCircle } from "lucide-react";
+import { Inbox, MessageCircle, Phone } from "lucide-react";
 import type { ReceptionRequestDTO } from "@/lib/types";
 import { writeAuthHeaders } from "@/lib/writeToken";
 
@@ -9,6 +9,8 @@ type Props = {
   items: ReceptionRequestDTO[];
   canMutate: boolean;
   onRefresh: () => void;
+  receptionPhone?: string;
+  receptionPhoneConfigured?: boolean;
 };
 
 const CHANNEL_LABEL: Record<string, string> = {
@@ -18,7 +20,13 @@ const CHANNEL_LABEL: Record<string, string> = {
   local: "محلي",
 };
 
-export default function ReceptionQueue({ items, canMutate, onRefresh }: Props) {
+export default function ReceptionQueue({
+  items,
+  canMutate,
+  onRefresh,
+  receptionPhone = "",
+  receptionPhoneConfigured = false,
+}: Props) {
   const [busy, setBusy] = useState(false);
   const [subject, setSubject] = useState("طلب تجريبي");
   const [body, setBody] = useState("مرحباً من واجهة الاستقبال المحلية");
@@ -69,6 +77,30 @@ export default function ReceptionQueue({ items, canMutate, onRefresh }: Props) {
     <div className="flex h-full flex-col gap-3 p-2">
       <div className="flex items-center gap-2 text-sm font-bold">
         <Inbox className="h-4 w-4" /> طابور الاستقبال
+      </div>
+
+      {/* Public contact number — unmistakable */}
+      <div className="rounded-2xl border-2 border-violet-400/50 bg-violet-500/15 px-4 py-3">
+        <div className="flex items-center gap-2 text-xs text-violet-200/90">
+          <Phone className="h-4 w-4" />
+          رقم التواصل العام للعملاء
+        </div>
+        {receptionPhoneConfigured && receptionPhone ? (
+          <a
+            href={`tel:${receptionPhone.replace(/\s+/g, "")}`}
+            className="mt-1 block text-2xl font-black tracking-wide text-white dir-ltr text-left"
+            dir="ltr"
+          >
+            {receptionPhone}
+          </a>
+        ) : (
+          <p className="mt-1 text-sm text-amber-100">
+            غير مضبوط — أضف السر <code className="text-xs">RECEPTION_PHONE</code> ثم أعد النشر
+          </p>
+        )}
+        <p className="mt-1 text-[11px] text-[var(--muted)]">
+          يُعرض للعملاء؛ الوارد الرقمي الأساسي عبر تليجرام
+        </p>
       </div>
 
       <div className="rounded-xl border border-[var(--line)] bg-black/15 px-3 py-2 text-[11px] text-[var(--muted)] leading-relaxed">

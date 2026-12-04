@@ -3,10 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AgentDTO, TaskDTO } from "@/lib/types";
 import AvatarFigure from "./AvatarFigure";
+import ArchitecturalFloor, { toSvg } from "./ArchitecturalFloor";
 import {
   MEETING_SEATS,
   RECEPTION,
-  ROOMS,
   agentPhase,
   buildPath,
   deskFor,
@@ -23,25 +23,6 @@ type Props = {
   liveActive: boolean;
   onSelect: (id: string) => void;
 };
-
-const WORLD = { minX: -12, maxX: 12.5, minZ: -11, maxZ: 9 };
-const SVG_W = 960;
-const SVG_H = 760;
-
-function toSvg(p: Vec2): { x: number; y: number } {
-  return {
-    x: ((p.x - WORLD.minX) / (WORLD.maxX - WORLD.minX)) * SVG_W,
-    y: ((p.z - WORLD.minZ) / (WORLD.maxZ - WORLD.minZ)) * SVG_H,
-  };
-}
-
-function roomRect(code: string) {
-  const r = ROOMS[code];
-  if (!r) return null;
-  const tl = toSvg({ x: r.x - r.w / 2, z: r.z - r.d / 2 });
-  const br = toSvg({ x: r.x + r.w / 2, z: r.z + r.d / 2 });
-  return { x: tl.x, y: tl.y, w: br.x - tl.x, h: br.y - tl.y, label: r.label, color: r.color };
-}
 
 function targetFor(
   agent: AgentDTO,
@@ -63,7 +44,7 @@ function targetFor(
   if (phase === "pending") return RECEPTION;
   if (phase === "training") {
     const desk = deskFor(agent.name);
-    return { x: desk.x, z: desk.z + 0.5 };
+    return { x: desk.x, z: desk.z + 0.45 };
   }
   if (phase === "break") return loungeFor(agent.id);
   if (phase === "idle") return idleFor(agent.id);
@@ -112,9 +93,7 @@ export default function Office2DView({
     const t = Date.now();
     let meetingIdx = 0;
     for (const a of agents) {
-      if (!positions.current[a.id]) {
-        positions.current[a.id] = deskFor(a.name);
-      }
+      if (!positions.current[a.id]) positions.current[a.id] = deskFor(a.name);
       const target = targetFor(a, liveSet, t, meetingIdx, openTaskIds);
       if (liveSet.has(a.id)) meetingIdx += 1;
       const key = `${target.x.toFixed(1)},${target.z.toFixed(1)}`;
@@ -133,7 +112,6 @@ export default function Office2DView({
     }
   }, [agents, liveSet, openTaskIds]);
 
-  // Soft motion ~12fps — only walk when target (phase) changes
   useEffect(() => {
     let raf = 0;
     let last = 0;
@@ -166,8 +144,7 @@ export default function Office2DView({
 
         if (path.length > 1) {
           const next = path[1];
-          // Softer walking speed — not frantic
-          const stepped = stepToward(cur, next, 1.6 * dt);
+          const stepped = stepToward(cur, next, 1.55 * dt);
           positions.current[a.id] = stepped;
           if (Math.hypot(stepped.x - next.x, stepped.z - next.z) < 0.12) {
             path.shift();
@@ -184,81 +161,20 @@ export default function Office2DView({
     return () => cancelAnimationFrame(raf);
   }, [agents, liveSet, openTaskIds]);
 
-  const rooms = useMemo(
-    () =>
-      Object.keys(ROOMS)
-        .map((code) => ({ code, ...roomRect(code)! }))
-        .filter(Boolean),
-    []
-  );
-
   const hour = new Date(nowMs).getHours();
 
   return (
-    <div className="relative h-full min-h-[420px] w-full overflow-hidden rounded-2xl border border-[var(--line)] bg-[#0f172a]">
+    <div className="relative h-full min-h-[420px] w-full overflow-hidden rounded-2xl border border-[var(--line)]">
       {liveActive && (
         <div className="absolute inset-x-0 top-0 z-10 bg-blue-600/90 px-3 py-1.5 text-center text-sm font-bold text-white">
           اجتماع مباشر — المختصون في غرفة الاجتماعات
         </div>
       )}
-      <div className="absolute left-2 top-2 z-10 rounded bg-black/50 px-2 py-1 text-[10px] text-slate-300">
+      <div className="absolute left-2 top-2 z-10 rounded bg-white/80 px-2 py-1 text-[10px] text-slate-700 shadow">
         تشغيل 24 ساعة · الساعة {String(hour).padStart(2, "0")}:00
       </div>
 
-      <svg
-        viewBox={`0 0 ${SVG_W} ${SVG_H}`}
-        className="h-full w-full"
-        role="img"
-        aria-label="محاكي المكتب ثنائي الأبعاد"
-      >
-        <defs>
-          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
-            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" strokeWidth="1" />
-          </pattern>
-        </defs>
-        <rect width={SVG_W} height={SVG_H} fill="#0b1220" />
-        <rect width={SVG_W} height={SVG_H} fill="url(#grid)" />
-
-        {(() => {
-          const a = toSvg({ x: -1.0, z: WORLD.minZ });
-          const b = toSvg({ x: 1.0, z: WORLD.maxZ });
-          return (
-            <rect
-              x={a.x}
-              y={a.y}
-              width={b.x - a.x}
-              height={b.y - a.y}
-              fill="#1e293b"
-              opacity={0.9}
-            />
-          );
-        })()}
-
-        {rooms.map((r) => (
-          <g key={r.code}>
-            <rect
-              x={r.x}
-              y={r.y}
-              width={r.w}
-              height={r.h}
-              rx={10}
-              fill={`${r.color}33`}
-              stroke={r.color}
-              strokeWidth={2}
-            />
-            <text
-              x={r.x + r.w / 2}
-              y={r.y + 16}
-              textAnchor="middle"
-              fill="#cbd5e1"
-              fontSize={11}
-              fontWeight={700}
-            >
-              {r.label}
-            </text>
-          </g>
-        ))}
-
+      <ArchitecturalFloor showLegend className="bg-[#e8eef5]">
         {agents.map((a) => {
           const pos = positions.current[a.id] || deskFor(a.name);
           const { x, y } = toSvg(pos);
@@ -286,18 +202,13 @@ export default function Office2DView({
                 level={a.level}
                 selected={selected}
                 name={a.name}
+                deptColor={a.department?.color || undefined}
               />
-              <title>{`${a.name} · ${a.role} · ${phase} · مستوى ${a.level}`}</title>
+              <title>{`${a.name} · ${a.role} · ${phase} · ${a.department?.name || ""}`}</title>
             </g>
           );
         })}
-      </svg>
-
-      <div className="pointer-events-none absolute bottom-2 left-2 right-2 flex flex-wrap gap-2 text-[10px] text-slate-300">
-        <span className="rounded bg-black/40 px-2 py-1">محاكي 2D · حركات حسب الوردية</span>
-        <span className="rounded bg-black/40 px-2 py-1">مكتب / استراحة / اجتماع / خارج الوردية</span>
-        <span className="rounded bg-black/40 px-2 py-1">شارة ذهبية = مستوى النمو</span>
-      </div>
+      </ArchitecturalFloor>
     </div>
   );
 }

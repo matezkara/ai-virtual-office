@@ -1,5 +1,6 @@
 import { ensureOfficeDb, prisma } from "./prisma";
 import { getLiveMeeting } from "./liveMeeting";
+import { getReceptionPhone, receptionPhoneConfigured } from "./company";
 import type {
   AgentDTO,
   DepartmentDTO,
@@ -262,5 +263,7 @@ export async function getOfficeState(
     liveMeeting: getLiveMeeting(),
     reception: reception.map(toReceptionDTO),
     orgChart: buildOrgChart(agents),
+    receptionPhone: getReceptionPhone(),
+    receptionPhoneConfigured: receptionPhoneConfigured(),
   };
 }

@@ -105,6 +105,9 @@ export interface OfficeState {
   liveMeeting: LiveMeetingState | null;
   reception: ReceptionRequestDTO[];
   orgChart: OrgNode[];
+  /** Public client contact number (from RECEPTION_PHONE secret) */
+  receptionPhone: string;
+  receptionPhoneConfigured: boolean;
 }
 
 export interface OrgNode {

@@ -9,16 +9,10 @@ type Props = {
   level: number;
   selected: boolean;
   name: string;
+  deptColor?: string;
 };
 
-const STATUS_FILL: Record<string, string> = {
-  ACTIVE: "#22c55e",
-  BUSY: "#f59e0b",
-  TRAINING: "#a78bfa",
-  PENDING_APPROVAL: "#94a3b8",
-};
-
-/** Simple humanoid SVG avatar — gender-aware, phase-aware pose, level badge. */
+/** Attractive light SVG person — dept clothing, clear activity pose. */
 export default function AvatarFigure({
   gender,
   status,
@@ -26,148 +20,170 @@ export default function AvatarFigure({
   level,
   selected,
   name,
+  deptColor = "#64748b",
 }: Props) {
-  const fill = STATUS_FILL[status] || "#64748b";
   const isFemale = gender === "female";
-  const hair = isFemale ? "#4a2c2a" : "#1e293b";
+  const skin = isFemale ? "#f0c7a8" : "#e8b989";
+  const hair = isFemale ? "#3f1f14" : "#1a2332";
+
+  // Clothing by activity; base hue from department
   const shirt =
     phase === "meeting"
-      ? "#3b82f6"
+      ? "#2563eb"
       : phase === "break"
-        ? "#64748b"
+        ? "#94a3b8"
         : phase === "idle"
-          ? "#475569"
-          : fill;
+          ? "#64748b"
+          : phase === "training"
+            ? "#8b5cf6"
+            : deptColor;
+
+  const pants =
+    phase === "break" || phase === "idle" ? "#475569" : "#1e293b";
+
   const seated = phase === "desk" || phase === "meeting" || phase === "training";
-  const yOff = seated ? 2 : 0;
+  const working = phase === "desk" || phase === "training";
 
   return (
     <g>
+      {/* ground shadow */}
+      <ellipse cx={0} cy={18} rx={11} ry={3.2} fill="#0f172a" opacity={0.28} />
+
       {selected && (
-        <circle r={20} fill="none" stroke="#fbbf24" strokeWidth={2.5} opacity={0.95} />
+        <circle r={22} fill="none" stroke="#f59e0b" strokeWidth={2.5} opacity={0.95} />
       )}
 
-      {/* desk hint when working */}
-      {phase === "desk" && (
-        <rect x={-14} y={10} width={28} height={6} rx={1} fill="#334155" opacity={0.85} />
-      )}
-
-      {/* body */}
-      <ellipse cx={0} cy={4 + yOff} rx={7} ry={9} fill={shirt} />
-      {/* head */}
-      <circle cx={0} cy={-8 + yOff} r={6.5} fill="#f5d0b0" />
-      {/* hair */}
-      {isFemale ? (
-        <>
-          <ellipse cx={0} cy={-10 + yOff} rx={7} ry={4} fill={hair} />
-          <path
-            d={`M ${-7} ${-8 + yOff} Q ${-9} ${0 + yOff} ${-5} ${4 + yOff}`}
-            fill={hair}
-          />
-          <path
-            d={`M ${7} ${-8 + yOff} Q ${9} ${0 + yOff} ${5} ${4 + yOff}`}
-            fill={hair}
-          />
-        </>
-      ) : (
-        <ellipse cx={0} cy={-11 + yOff} rx={6.5} ry={3.2} fill={hair} />
-      )}
-
-      {/* arms — typing vs rest */}
-      {phase === "desk" || phase === "training" ? (
-        <>
-          <line
-            x1={-6}
-            y1={2 + yOff}
-            x2={-4}
-            y2={10}
-            stroke="#f5d0b0"
-            strokeWidth={2.5}
-            strokeLinecap="round"
-          />
-          <line
-            x1={6}
-            y1={2 + yOff}
-            x2={4}
-            y2={10}
-            stroke="#f5d0b0"
-            strokeWidth={2.5}
-            strokeLinecap="round"
-          />
-          {/* laptop glow */}
-          <rect x={-6} y={8} width={12} height={3} rx={0.5} fill="#38bdf8" opacity={0.7} />
-        </>
-      ) : phase === "meeting" ? (
-        <>
-          <line
-            x1={-5}
-            y1={1 + yOff}
-            x2={-10}
-            y2={-2 + yOff}
-            stroke="#f5d0b0"
-            strokeWidth={2.5}
-            strokeLinecap="round"
-          />
-          <line
-            x1={5}
-            y1={1 + yOff}
-            x2={10}
-            y2={-2 + yOff}
-            stroke="#f5d0b0"
-            strokeWidth={2.5}
-            strokeLinecap="round"
-          />
-        </>
-      ) : (
-        <>
-          <line
-            x1={-6}
-            y1={1 + yOff}
-            x2={-8}
-            y2={8 + yOff}
-            stroke="#f5d0b0"
-            strokeWidth={2.5}
-            strokeLinecap="round"
-          />
-          <line
-            x1={6}
-            y1={1 + yOff}
-            x2={8}
-            y2={8 + yOff}
-            stroke="#f5d0b0"
-            strokeWidth={2.5}
-            strokeLinecap="round"
-          />
-        </>
+      {/* desk + monitor when working */}
+      {working && (
+        <g>
+          <rect x={-16} y={11} width={32} height={8} rx={1.5} fill="#334155" />
+          <rect x={-8} y={4} width={16} height={10} rx={1} fill="#0f172a" stroke="#38bdf8" strokeWidth={1.2} />
+          <rect x={-6} y={6} width={12} height={6} rx={0.5} fill="#38bdf8" opacity={0.45} />
+        </g>
       )}
 
       {/* legs */}
       {seated ? (
-        <>
-          <line x1={-3} y1={12 + yOff} x2={-5} y2={16} stroke="#1e293b" strokeWidth={2.5} />
-          <line x1={3} y1={12 + yOff} x2={5} y2={16} stroke="#1e293b" strokeWidth={2.5} />
-        </>
+        <g>
+          <rect x={-6} y={10} width={5} height={10} rx={1.5} fill={pants} />
+          <rect x={1} y={10} width={5} height={10} rx={1.5} fill={pants} />
+          <rect x={-7} y={18} width={6} height={2.5} rx={1} fill="#0f172a" />
+          <rect x={1} y={18} width={6} height={2.5} rx={1} fill="#0f172a" />
+        </g>
       ) : (
-        <>
-          <line x1={-3} y1={12} x2={-4} y2={18} stroke="#1e293b" strokeWidth={2.5} />
-          <line x1={3} y1={12} x2={4} y2={18} stroke="#1e293b" strokeWidth={2.5} />
-        </>
+        <g>
+          <rect x={-5.5} y={8} width={4.5} height={12} rx={1.5} fill={pants} />
+          <rect x={1} y={8} width={4.5} height={12} rx={1.5} fill={pants} />
+          <rect x={-6} y={18.5} width={5.5} height={2.8} rx={1} fill="#0f172a" />
+          <rect x={1} y={18.5} width={5.5} height={2.8} rx={1} fill="#0f172a" />
+        </g>
       )}
 
-      {/* growth / level badge */}
-      <circle cx={10} cy={-12} r={7} fill="#0f172a" stroke="#fbbf24" strokeWidth={1.5} />
-      <text
-        x={10}
-        y={-9}
-        textAnchor="middle"
-        fill="#fbbf24"
-        fontSize={8}
-        fontWeight={800}
-      >
-        {Math.min(5, Math.max(1, level))}
-      </text>
+      {/* torso / clothing */}
+      <path
+        d={
+          seated
+            ? "M -8 0 L -9 10 Q 0 13 9 10 L 8 0 Q 0 -2 -8 0 Z"
+            : "M -7.5 -1 L -8.5 9 Q 0 11 8.5 9 L 7.5 -1 Q 0 -3 -7.5 -1 Z"
+        }
+        fill={shirt}
+      />
+      {/* collar */}
+      <path d="M -3 -1 L 0 2 L 3 -1" fill="none" stroke="#fff" strokeWidth={1} opacity={0.35} />
 
-      <text y={-22} textAnchor="middle" fill="#e2e8f0" fontSize={11} fontWeight={700}>
+      {/* arms */}
+      {working ? (
+        <g>
+          <path d="M -8 1 Q -12 6 -5 10" fill="none" stroke={skin} strokeWidth={3.2} strokeLinecap="round" />
+          <path d="M 8 1 Q 12 6 5 10" fill="none" stroke={skin} strokeWidth={3.2} strokeLinecap="round" />
+        </g>
+      ) : phase === "meeting" ? (
+        <g>
+          <path d="M -8 1 Q -14 -4 -10 -8" fill="none" stroke={skin} strokeWidth={3.2} strokeLinecap="round" />
+          <path d="M 8 1 Q 14 -4 10 -8" fill="none" stroke={skin} strokeWidth={3.2} strokeLinecap="round" />
+        </g>
+      ) : phase === "break" ? (
+        <g>
+          <path d="M -8 1 Q -11 6 -9 11" fill="none" stroke={skin} strokeWidth={3.2} strokeLinecap="round" />
+          <path d="M 8 1 Q 4 5 2 3" fill="none" stroke={skin} strokeWidth={3.2} strokeLinecap="round" />
+          {/* coffee cup */}
+          <rect x={0} y={1} width={5} height={6} rx={1} fill="#fff" stroke="#94a3b8" strokeWidth={0.8} />
+          <rect x={1} y={-1} width={3} height={2} fill="#92400e" opacity={0.7} />
+        </g>
+      ) : (
+        <g>
+          <path d="M -8 1 Q -10 7 -8 12" fill="none" stroke={skin} strokeWidth={3.2} strokeLinecap="round" />
+          <path d="M 8 1 Q 10 7 8 12" fill="none" stroke={skin} strokeWidth={3.2} strokeLinecap="round" />
+        </g>
+      )}
+
+      {/* head */}
+      <circle cx={0} cy={-9} r={7.2} fill={skin} />
+      {/* ears */}
+      <circle cx={-7} cy={-9} r={1.6} fill={skin} />
+      <circle cx={7} cy={-9} r={1.6} fill={skin} />
+
+      {/* hair */}
+      {isFemale ? (
+        <g>
+          <path
+            d="M -7 -12 Q 0 -18 7 -12 Q 8 -6 7 -3 Q 0 -5 -7 -3 Q -8 -6 -7 -12 Z"
+            fill={hair}
+          />
+          <path d="M -7.5 -8 Q -10 2 -6 8" fill={hair} />
+          <path d="M 7.5 -8 Q 10 2 6 8" fill={hair} />
+        </g>
+      ) : (
+        <path d="M -7 -11 Q 0 -17 7 -11 Q 7 -8 0 -9 Q -7 -8 -7 -11 Z" fill={hair} />
+      )}
+
+      {/* face */}
+      <circle cx={-2.4} cy={-9.2} r={1.1} fill="#1e293b" />
+      <circle cx={2.4} cy={-9.2} r={1.1} fill="#1e293b" />
+      <circle cx={-2.1} cy={-9.5} r={0.35} fill="#fff" />
+      <circle cx={2.7} cy={-9.5} r={0.35} fill="#fff" />
+      <path
+        d={
+          phase === "break"
+            ? "M -2 -6.2 Q 0 -4.5 2 -6.2"
+            : working
+              ? "M -1.8 -6.4 Q 0 -5.6 1.8 -6.4"
+              : "M -2 -6.5 Q 0 -5.2 2 -6.5"
+        }
+        fill="none"
+        stroke="#b45309"
+        strokeWidth={1.1}
+        strokeLinecap="round"
+      />
+
+      {/* status ring under feet */}
+      <circle
+        cx={0}
+        cy={20}
+        r={3}
+        fill={
+          status === "BUSY"
+            ? "#f59e0b"
+            : status === "TRAINING"
+              ? "#a78bfa"
+              : status === "PENDING_APPROVAL"
+                ? "#94a3b8"
+                : "#22c55e"
+        }
+        opacity={0.9}
+      />
+
+      {/* level badge */}
+      <g transform="translate(12,-14)">
+        <circle r={8} fill="#0f172a" stroke="#fbbf24" strokeWidth={1.6} />
+        <text textAnchor="middle" y={3.5} fill="#fbbf24" fontSize={9} fontWeight={800}>
+          {Math.min(5, Math.max(1, level))}
+        </text>
+      </g>
+
+      {/* nameplate */}
+      <rect x={-22} y={-30} width={44} height={12} rx={4} fill="#0f172a" opacity={0.75} />
+      <text y={-21} textAnchor="middle" fill="#f8fafc" fontSize={10} fontWeight={700}>
         {name}
       </text>
     </g>

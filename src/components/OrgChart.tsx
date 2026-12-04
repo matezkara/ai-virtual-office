@@ -3,15 +3,26 @@
 import { Crown } from "lucide-react";
 import type { OrgNode } from "@/lib/types";
 import { levelLabel } from "@/lib/schedule";
+import { FEATURED_CODES } from "./office2d/planGeometry";
 
 type Props = {
   nodes: OrgNode[];
   onSelect?: (id: string) => void;
 };
 
+const DEPT_LABEL: Record<string, string> = {
+  LEGAL: "الشؤون القانونية",
+  QUALITY: "الجودة",
+  RECEPTION: "الاستقبال",
+  COMMS: "العلاقات والتواصل",
+};
+
 export default function OrgChart({ nodes, onSelect }: Props) {
   const ceoReports = nodes.filter((n) => n.reportsTo === "CEO");
   const byBoss = (bossName: string) => nodes.filter((n) => n.reportsTo === bossName);
+  const featuredHeads = ceoReports.filter(
+    (n) => n.departmentCode && FEATURED_CODES.has(n.departmentCode)
+  );
 
   return (
     <div className="space-y-4 p-2">
@@ -22,11 +33,30 @@ export default function OrgChart({ nodes, onSelect }: Props) {
         </div>
       </div>
 
+      {featuredHeads.length > 0 && (
+        <div className="flex flex-wrap justify-center gap-2">
+          {featuredHeads.map((h) => (
+            <button
+              key={h.id}
+              type="button"
+              onClick={() => onSelect?.(h.id)}
+              className="rounded-xl border-2 border-violet-400/50 bg-violet-500/15 px-3 py-1.5 text-sm font-bold"
+            >
+              ★ {DEPT_LABEL[h.departmentCode || ""] || h.departmentCode} — {h.name}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {ceoReports.map((head) => (
           <div
             key={head.id}
-            className="rounded-2xl border border-[var(--line)] bg-black/20 p-3"
+            className={`rounded-2xl border bg-black/20 p-3 ${
+              head.departmentCode && FEATURED_CODES.has(head.departmentCode)
+                ? "border-violet-400/60 ring-1 ring-violet-400/30"
+                : "border-[var(--line)]"
+            }`}
           >
             <button
               type="button"

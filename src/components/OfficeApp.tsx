@@ -253,7 +253,7 @@ export default function OfficeApp() {
         <div>
           <h1 className="text-xl font-black tracking-tight md:text-2xl">المكتب الافتراضي الذكي</h1>
           <p className="text-xs text-[var(--muted)]">
-            شركة حقيقية · تشغيل 24 ساعة · محاكاة 2D خفيفة
+            شركة حقيقية · 24 ساعة · قانوني · جودة · استقبال · مخطط علوي
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -408,6 +408,8 @@ export default function OfficeApp() {
               items={office.reception || []}
               canMutate={allowReception}
               onRefresh={() => void refresh()}
+              receptionPhone={office.receptionPhone}
+              receptionPhoneConfigured={office.receptionPhoneConfigured}
             />
           )}
         </section>
