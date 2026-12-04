@@ -1,9 +1,6 @@
+import { timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
-import {
-  getIdentity,
-  requireTeamRole,
-  type VerifiedIdentity,
-} from "../../cursor/identity";
+import { getIdentity, type VerifiedIdentity } from "../../cursor/identity";
 import { ensureOfficeDb } from "./prisma";
 
 export const privateNoStore = {
@@ -13,17 +10,36 @@ export const privateNoStore = {
 /** Verified Cursor viewer when present; null for anonymous public visitors. */
 export type AuthViewer = VerifiedIdentity | null;
 
-function ownerSecretsConfigured(): boolean {
-  return (
-    !!process.env.APP_OWNER_SUB?.trim() ||
-    !!process.env.APP_OWNER_USER_ID?.trim()
-  );
+const WRITE_HEADER = "x-office-write-token";
+
+export function writeTokenConfigured(): boolean {
+  return !!process.env.OFFICE_WRITE_TOKEN?.trim();
+}
+
+function tokensEqual(provided: string, expected: string): boolean {
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  try {
+    return timingSafeEqual(a, b);
+  } catch {
+    return false;
+  }
+}
+
+/** True when the request carries a matching OFFICE_WRITE_TOKEN. */
+export function hasWriteAccess(request: Request): boolean {
+  const expected = process.env.OFFICE_WRITE_TOKEN?.trim();
+  if (!expected) return false;
+  const provided = request.headers.get(WRITE_HEADER)?.trim() || "";
+  if (!provided) return false;
+  return tokensEqual(provided, expected);
 }
 
 /**
  * Optional Cursor viewer + DB ready, or a Response to return as-is.
  * Missing Cursor identity is allowed (returns null) so a public deploy
- * works without Cursor sign-in.
+ * works without Cursor sign-in for reads.
  */
 export async function requireAuth(request: Request): Promise<AuthViewer | Response> {
   const identity = await getIdentity(request);
@@ -40,66 +56,34 @@ export async function requireAuth(request: Request): Promise<AuthViewer | Respon
   return viewer;
 }
 
-function forbidden(message = "غير مصرح — عمليات التعديل للمدير فقط") {
+function writeForbidden(message: string, status: 403 | 503) {
   return NextResponse.json(
     { error: message },
-    { status: 403, headers: privateNoStore }
+    { status, headers: privateNoStore }
   );
 }
 
-export function isConfiguredOwner(identity: VerifiedIdentity): boolean {
-  const ownerSub = process.env.APP_OWNER_SUB?.trim();
-  const ownerUserId = process.env.APP_OWNER_USER_ID?.trim();
-
-  if (ownerSub && identity.sub === ownerSub) return true;
-
-  if (ownerUserId) {
-    if (
-      identity.kind === "person" &&
-      identity.userId > 0 &&
-      String(identity.userId) === ownerUserId
-    ) {
-      return true;
-    }
-    if (
-      identity.kind === "key" &&
-      "ownerUserId" in identity &&
-      identity.ownerUserId != null &&
-      String(identity.ownerUserId) === ownerUserId
-    ) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-/** True when the viewer may mutate the shared office / spend AI. */
-export function isOwner(identity: AuthViewer): boolean {
-  if (identity?.simulated) return true;
-
-  // When APP_OWNER_* are unset, do not lock a public deploy behind Cursor
-  // identity — allow reads and mutations for everyone (including anonymous).
-  if (!ownerSecretsConfigured()) return true;
-
-  if (!identity) return false;
-
-  if (identity.appVisibility === "team") {
-    const admin = requireTeamRole(identity, ["admin"]);
-    return !(admin instanceof Response);
-  }
-
-  return isConfiguredOwner(identity);
-}
-
 /**
- * Mutations (hire, approve, tasks, meetings, AI spend).
- * Owner check applies only when APP_OWNER_SUB / APP_OWNER_USER_ID are set;
- * otherwise anyone may mutate (public open mode).
+ * Mutations and AI spend require OFFICE_WRITE_TOKEN.
+ * If the secret is unset, reject with a clear Arabic error (view-only).
  */
 export async function requireOwner(request: Request): Promise<AuthViewer | Response> {
   const identity = await requireAuth(request);
   if (identity instanceof Response) return identity;
-  if (!isOwner(identity)) return forbidden();
+
+  if (!writeTokenConfigured()) {
+    return writeForbidden(
+      "رمز الكتابة غير مضبوط على الخادم — أضف OFFICE_WRITE_TOKEN في الأسرار ثم أعد النشر",
+      503
+    );
+  }
+
+  if (!hasWriteAccess(request)) {
+    return writeForbidden(
+      "رمز الكتابة غير صحيح أو مفقود — أدخل الرمز في أعلى الصفحة",
+      403
+    );
+  }
+
   return identity;
 }

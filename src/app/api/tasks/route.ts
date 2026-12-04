@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { toTaskDTO } from "@/lib/office";
-import { isOwner, privateNoStore, requireAuth, requireOwner } from "@/lib/auth";
+import { hasWriteAccess, privateNoStore, requireAuth, requireOwner } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
     include: { assignedTo: { include: { department: true } } },
     orderBy: { updatedAt: "desc" },
   });
-  const opts = { includeSecrets: isOwner(identity) };
+  const opts = { includeSecrets: hasWriteAccess(request) };
   return NextResponse.json(
     tasks.map((t) => toTaskDTO(t, opts)),
     { headers: privateNoStore }

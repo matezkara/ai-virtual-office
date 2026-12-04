@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { X } from "lucide-react";
+import { writeAuthHeaders } from "@/lib/writeToken";
 
 type Props = {
   open: boolean;
@@ -25,7 +26,10 @@ export default function MeetingModal({ open, onClose, onDone, onLiveStarted }: P
       if (mode === "live") {
         const res = await fetch("/api/meeting/live", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...writeAuthHeaders(),
+          },
           body: JSON.stringify({ action: "start", topic }),
         });
         const data = await res.json();
@@ -37,7 +41,10 @@ export default function MeetingModal({ open, onClose, onDone, onLiveStarted }: P
       } else {
         const res = await fetch("/api/meeting", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...writeAuthHeaders(),
+          },
           body: JSON.stringify({ topic, mode }),
         });
         const data = await res.json();

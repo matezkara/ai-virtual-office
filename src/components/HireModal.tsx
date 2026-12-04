@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import type { DepartmentDTO } from "@/lib/types";
+import { writeAuthHeaders } from "@/lib/writeToken";
 
 type Props = {
   open: boolean;
@@ -33,7 +34,10 @@ export default function HireModal({ open, departments, onClose, onHired }: Props
     try {
       const res = await fetch("/api/agents/hire", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...writeAuthHeaders(),
+        },
         body: JSON.stringify({ name, role, departmentId, gender }),
       });
       if (!res.ok) {
