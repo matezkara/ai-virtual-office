@@ -89,7 +89,7 @@ model MeetingTranscript {
   createdAt   DateTime @default(now())
 }
 
-/// Inbound client requests via WhatsApp / Telegram / local mock
+/// Inbound client requests via Telegram (primary) / local mock (WhatsApp route optional)
 model ReceptionRequest {
   id         String   @id @default(cuid())
   channel    String

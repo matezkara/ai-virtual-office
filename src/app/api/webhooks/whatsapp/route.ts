@@ -6,9 +6,8 @@ import { privateNoStore } from "@/lib/auth";
 export const dynamic = "force-dynamic";
 
 /**
- * WhatsApp Cloud API webhook.
- * Secrets: WHATSAPP_VERIFY_TOKEN, WHATSAPP_ACCESS_TOKEN (optional), WHATSAPP_APP_SECRET.
- * When unset, GET still answers verify with a clear Arabic note if verify token missing.
+ * WhatsApp Cloud API webhook — kept for later; Telegram is the active channel.
+ * Do not bind WHATSAPP_* secrets for now. Prefer /api/webhooks/telegram.
  */
 export async function GET(req: NextRequest) {
   const verify = process.env.WHATSAPP_VERIFY_TOKEN?.trim();
@@ -21,8 +20,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       {
         error:
-          "واتساب غير مضبوط — أضف WHATSAPP_VERIFY_TOKEN (و WHATSAPP_ACCESS_TOKEN) في الأسرار، أو استخدم POST /api/reception للتجربة",
+          "واتساب غير مفعّل حالياً — القناة النشطة هي تليجرام (/api/webhooks/telegram) أو الاستقبال المحلي",
         setup: true,
+        disabled: true,
+        activeChannel: "telegram",
       },
       { status: 503, headers: privateNoStore }
     );
@@ -42,8 +43,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         error:
-          "واتساب غير مضبوط — أضف WHATSAPP_* في أسرار التطبيق، أو استخدم POST /api/reception",
+          "واتساب غير مفعّل حالياً — استخدم تليجرام أو POST /api/reception",
         setup: true,
+        disabled: true,
+        activeChannel: "telegram",
       },
       { status: 503, headers: privateNoStore }
     );

@@ -6,9 +6,9 @@ import { privateNoStore } from "@/lib/auth";
 export const dynamic = "force-dynamic";
 
 /**
- * Telegram Bot API webhook.
- * Set webhook URL to https://<host>/api/webhooks/telegram
- * Secret: TELEGRAM_BOT_TOKEN (optional TELEGRAM_WEBHOOK_SECRET for header check).
+ * Telegram Bot API webhook (primary inbound channel).
+ * Live path: https://ai-virtual-office.apps.grok.bot/api/webhooks/telegram
+ * Secrets: TELEGRAM_BOT_TOKEN (+ optional TELEGRAM_WEBHOOK_SECRET as setWebhook secret_token).
  * When unset, returns Arabic setup hint — mock via POST /api/reception instead.
  */
 export async function POST(req: NextRequest) {

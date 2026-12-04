@@ -71,10 +71,17 @@ export default function ReceptionQueue({ items, canMutate, onRefresh }: Props) {
         <Inbox className="h-4 w-4" /> طابور الاستقبال
       </div>
 
+      <div className="rounded-xl border border-[var(--line)] bg-black/15 px-3 py-2 text-[11px] text-[var(--muted)] leading-relaxed">
+        القناة النشطة: <span className="text-sky-200">تليجرام</span> عبر{" "}
+        <code className="text-[10px] text-slate-200">/api/webhooks/telegram</code>
+        . أنشئ بوتاً من BotFather، ضع <code className="text-[10px]">TELEGRAM_BOT_TOKEN</code> في
+        الأسرار، ثم اضبط الـ webhook على عنوان التطبيق المباشر + هذا المسار. واتساب غير مفعّل حالياً.
+      </div>
+
       {canMutate && (
         <div className="rounded-xl border border-[var(--line)] bg-black/20 p-3 space-y-2">
           <div className="text-xs text-[var(--muted)]">
-            استقبال محلي للتجربة (بدون واتساب/تليجرام)
+            استقبال محلي للتجربة (بدون تليجرام)
           </div>
           <input
             className="w-full rounded-lg border border-[var(--line)] bg-black/20 px-2 py-1.5 text-sm"
