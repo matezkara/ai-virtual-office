@@ -63,9 +63,18 @@ export default function FloorPlan({ departments, agents, selectedId, onSelect }:
                 <AvatarFigure
                   gender={a.gender}
                   status={a.status}
-                  phase={a.status === "BUSY" ? "desk" : a.status === "TRAINING" ? "training" : "desk"}
+                  phase={
+                    a.status === "BUSY"
+                      ? "desk"
+                      : a.status === "TRAINING"
+                        ? "training"
+                        : a.status === "PENDING_APPROVAL"
+                          ? "pending"
+                          : "idle"
+                  }
                   level={a.level}
                   selected={a.id === selectedId}
+                  talking={a.id === selectedId}
                   name={a.name}
                   deptColor={a.department?.color || undefined}
                   role={a.role}
