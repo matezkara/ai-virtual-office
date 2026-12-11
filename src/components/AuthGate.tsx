@@ -84,11 +84,20 @@ export default function AuthGate() {
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#0b1220] px-4 text-center text-white">
         <h1 className="text-2xl font-bold">المكتب الافتراضي الذكي</h1>
         <p className="max-w-md text-sm leading-relaxed text-white/70">
-          صلاحيات المدير غير مضبوطة. عيّن{" "}
+          صلاحيات المدير غير جاهزة على الخادم بعد. تأكد أن{" "}
           <code className="text-teal-200">ADMIN_USER</code> و{" "}
-          <code className="text-teal-200">ADMIN_PASSWORD_HASH</code> (واختيارياً{" "}
-          <code className="text-teal-200">APP_OWNER_USER_ID</code> على Cursor) مع{" "}
-          <code className="text-teal-200">DATABASE_URL</code> ثم أعد التحميل.
+          <code className="text-teal-200">ADMIN_PASSWORD_HASH</code> محفوظان في{" "}
+          <a
+            className="text-teal-300 underline"
+            href="https://cursor.com/dashboard/apps/security/secrets"
+            target="_blank"
+            rel="noreferrer"
+          >
+            أسرار التطبيق
+          </a>
+          ، ثم انتظر انتهاء إعادة النشر واضغط تحديث. يمكن وضع كلمة المرور مباشرة في{" "}
+          <code className="text-teal-200">ADMIN_PASSWORD_HASH</code> أو ناتج{" "}
+          <code className="text-teal-200">node scripts/hash-password.mjs</code>.
         </p>
         <button
           type="button"

@@ -1,5 +1,9 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { getAdminUsername, passwordAuthConfigured } from "./password";
+import {
+  cleanSecret,
+  getAdminUsername,
+  passwordAuthConfigured,
+} from "./password";
 
 export const SESSION_COOKIE = "office_session";
 const MAX_AGE_SEC = 60 * 60 * 24 * 14; // 14 days
@@ -14,10 +18,10 @@ type SessionPayload = {
  * Optional SESSION_SECRET overrides when set (e.g. local Vercel). Never a fixed constant alone.
  */
 function sessionSecret(): string | null {
-  const explicit = process.env.SESSION_SECRET?.trim();
-  if (explicit && explicit.length >= 16) return explicit;
+  const explicit = cleanSecret(process.env.SESSION_SECRET);
+  if (explicit.length >= 16) return explicit;
 
-  const hash = process.env.ADMIN_PASSWORD_HASH?.trim();
+  const hash = cleanSecret(process.env.ADMIN_PASSWORD_HASH);
   if (!hash) return null;
   return createHmac("sha256", "ai-virtual-office-session-v1")
     .update(hash)
