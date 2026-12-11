@@ -5,28 +5,32 @@ import {
   BUILDING,
   FEATURED_CODES,
   HUB,
-  PLAN_DESKS,
   PLAN_ROOMS,
   type RoomDef,
   type Vec2,
 } from "./planGeometry";
 
-export const WORLD = { minX: -13.6, maxX: 11.9, minZ: -11.4, maxZ: 9.2 };
-export const SVG_W = 1100;
-export const SVG_H = 840;
+export const WORLD = { minX: -13.8, maxX: 12.2, minZ: -11.6, maxZ: 9.4 };
+export const SVG_W = 1180;
+export const SVG_H = 860;
 
+/** Mild isometric / ¾ company-floor projection (not flat top-down diagram). */
 export function toSvg(p: Vec2): { x: number; y: number } {
-  return {
-    x: ((p.x - WORLD.minX) / (WORLD.maxX - WORLD.minX)) * SVG_W,
-    y: ((p.z - WORLD.minZ) / (WORLD.maxZ - WORLD.minZ)) * SVG_H,
-  };
+  const nx = (p.x - WORLD.minX) / (WORLD.maxX - WORLD.minX);
+  const nz = (p.z - WORLD.minZ) / (WORLD.maxZ - WORLD.minZ);
+  const flatX = nx * SVG_W;
+  const flatY = nz * SVG_H;
+  // Shear + vertical squash → desks/rooms read with depth
+  const x = flatX + (flatY - SVG_H * 0.5) * 0.14;
+  const y = flatY * 0.78 + SVG_H * 0.1 + (flatX - SVG_W * 0.5) * 0.04;
+  return { x, y };
 }
 
 function scaleX(w: number) {
-  return (w / (WORLD.maxX - WORLD.minX)) * SVG_W;
+  return (w / (WORLD.maxX - WORLD.minX)) * SVG_W * 0.92;
 }
 function scaleZ(d: number) {
-  return (d / (WORLD.maxZ - WORLD.minZ)) * SVG_H;
+  return (d / (WORLD.maxZ - WORLD.minZ)) * SVG_H * 0.72;
 }
 
 function floorFill(floor: RoomDef["floor"]) {
@@ -36,464 +40,311 @@ function floorFill(floor: RoomDef["floor"]) {
   return "url(#woodFloor)";
 }
 
-function roomFurniture(r: RoomDef): ReactNode {
-  const c = toSvg({ x: r.x, z: r.z });
-  if (r.code === "MEETING") {
-    return (
-      <g opacity={0.75}>
-        <ellipse
-          cx={c.x}
-          cy={c.y + 4}
-          rx={scaleX((r.r || 2) * 0.48)}
-          ry={scaleZ((r.r || 2) * 0.4)}
-          fill="#8b6a42"
-          stroke="#5c4630"
-          strokeWidth={2}
-        />
-        <ellipse
-          cx={c.x}
-          cy={c.y + 4}
-          rx={scaleX((r.r || 2) * 0.28)}
-          ry={scaleZ((r.r || 2) * 0.22)}
-          fill="#a67c52"
-          opacity={0.55}
-        />
-        {[0, 60, 120, 180, 240, 300].map((deg) => {
-          const a = (deg * Math.PI) / 180;
-          const rr = (r.r || 2) * 0.74;
-          const p = toSvg({
-            x: r.x + Math.cos(a) * rr,
-            z: r.z + Math.sin(a) * rr * 0.88,
-          });
-          return (
-            <ellipse
-              key={deg}
-              cx={p.x}
-              cy={p.y}
-              rx={7.5}
-              ry={5.5}
-              fill="#d9e2ea"
-              stroke="#8aa0b0"
-              strokeWidth={1.1}
-            />
-          );
-        })}
-      </g>
-    );
-  }
-  if (r.code === "EXEC_HR") {
-    return (
-      <g opacity={0.7}>
-        <ellipse
-          cx={c.x}
-          cy={c.y + 10}
-          rx={scaleX((r.r || 2) * 0.52)}
-          ry={scaleZ((r.r || 2) * 0.36)}
-          fill="#c9b496"
-          stroke="#a89070"
-          strokeWidth={1.2}
-        />
-        <rect
-          x={c.x - 26}
-          y={c.y - 16}
-          width={52}
-          height={18}
-          rx={5}
-          fill="#7a5c38"
-          stroke="#4a3824"
-          strokeWidth={1.4}
-        />
-        <rect x={c.x - 10} y={c.y - 28} width={20} height={12} rx={2} fill="#1e293b" opacity={0.55} />
-      </g>
-    );
-  }
-  if (r.code === "LOUNGE" || r.shape === "hub") {
-    const sofaA = toSvg({ x: r.x - 1.5, z: r.z - 0.15 });
-    const sofaB = toSvg({ x: r.x + 0.95, z: r.z + 0.95 });
-    const chair = toSvg({ x: r.x + 1.7, z: r.z - 1.05 });
-    const table = toSvg({ x: r.x - 0.05, z: r.z + 0.2 });
-    return (
-      <g opacity={0.82}>
-        <path
-          d={`M ${c.x - scaleX(2.85)} ${c.y - scaleZ(0.9)}
-              A ${scaleX(3.1)} ${scaleZ(3.1)} 0 0 1 ${c.x + scaleX(2.0)} ${c.y + scaleZ(2.15)}`}
-          fill="none"
-          stroke="#b9a48a"
-          strokeWidth={16}
-          strokeLinecap="round"
-          opacity={0.55}
-        />
-        <rect
-          x={sofaA.x}
-          y={sofaA.y}
-          width={scaleX(2.35)}
-          height={scaleZ(0.9)}
-          rx={12}
-          fill="#cfc3b0"
-          stroke="#9a8a72"
-          strokeWidth={1.3}
-        />
-        <rect
-          x={sofaB.x}
-          y={sofaB.y}
-          width={scaleX(1.55)}
-          height={scaleZ(0.8)}
-          rx={12}
-          fill="#cfc3b0"
-          stroke="#9a8a72"
-          strokeWidth={1.3}
-        />
-        <ellipse
-          cx={chair.x}
-          cy={chair.y}
-          rx={12}
-          ry={10}
-          fill="#ddd4c6"
-          stroke="#9a8a72"
-          strokeWidth={1}
-        />
-        <rect
-          x={table.x - 16}
-          y={table.y - 9}
-          width={32}
-          height={18}
-          rx={4}
-          fill="#8b6a42"
-          stroke="#5c4630"
-          strokeWidth={1.2}
-        />
-        <circle cx={table.x - 28} cy={table.y - 22} r={10} fill="#5f8f62" opacity={0.75} />
-        <circle cx={table.x + 34} cy={table.y + 18} r={8} fill="#4f7a55" opacity={0.7} />
-      </g>
-    );
-  }
-  if (r.code === "KITCHEN") {
-    const a = toSvg({ x: r.x - (r.w || 2) * 0.35, z: r.z - (r.d || 2) * 0.28 });
-    return (
-      <g opacity={0.65}>
-        <rect
-          x={a.x}
-          y={a.y}
-          width={scaleX((r.w || 3) * 0.72)}
-          height={scaleZ(0.5)}
-          rx={2}
-          fill="#e8eef2"
-          stroke="#9aa8b4"
-          strokeWidth={1.1}
-        />
-        <rect
-          x={a.x}
-          y={a.y + scaleZ(0.85)}
-          width={scaleX(0.55)}
-          height={scaleZ((r.d || 2) * 0.48)}
-          rx={2}
-          fill="#e8eef2"
-          stroke="#9aa8b4"
-          strokeWidth={1.1}
-        />
-        <circle cx={a.x + scaleX(0.9)} cy={a.y + scaleZ(0.25)} r={4} fill="#7eb8d4" opacity={0.7} />
-      </g>
-    );
-  }
-  if (r.shape === "balcony" || r.code === "RECEPTION") {
-    const desk = toSvg({ x: r.x + 0.15, z: r.z });
-    const plantN = toSvg({ x: r.x + 0.7, z: r.z - 2.0 });
-    const plantS = toSvg({ x: r.x + 0.7, z: r.z + 2.0 });
-    return (
-      <g opacity={0.85}>
-        <rect
-          x={desk.x - 10}
-          y={desk.y - scaleZ(1.5)}
-          width={scaleX(0.85)}
-          height={scaleZ(3.0)}
-          rx={4}
-          fill="#6b5340"
-          stroke="#3d3228"
-          strokeWidth={1.2}
-        />
-        <circle cx={plantN.x} cy={plantN.y} r={11} fill="#5f8f62" opacity={0.8} />
-        <circle cx={plantS.x} cy={plantS.y} r={9} fill="#4f7a55" opacity={0.75} />
-        <rect
-          x={desk.x - 28}
-          y={desk.y - 8}
-          width={18}
-          height={16}
-          rx={3}
-          fill="#1e293b"
-          opacity={0.45}
-        />
-      </g>
-    );
-  }
-  if (r.shape === "circle") {
-    return (
-      <g opacity={0.6}>
-        <ellipse
-          cx={c.x}
-          cy={c.y + 5}
-          rx={scaleX((r.r || 2) * 0.58)}
-          ry={scaleZ((r.r || 2) * 0.5)}
-          fill="#c9b496"
-          stroke="#a89070"
-          strokeWidth={1.1}
-        />
-        <rect
-          x={c.x - 18}
-          y={c.y - 2}
-          width={36}
-          height={15}
-          rx={3}
-          fill="#243044"
-          opacity={0.4}
-        />
-      </g>
-    );
-  }
+function suiteCorners(r: RoomDef) {
+  const hw = (r.w || (r.r || 2) * 1.7) / 2;
+  const hd = (r.d || (r.r || 2) * 1.5) / 2;
+  return {
+    tl: toSvg({ x: r.x - hw, z: r.z - hd }),
+    tr: toSvg({ x: r.x + hw, z: r.z - hd }),
+    br: toSvg({ x: r.x + hw, z: r.z + hd }),
+    bl: toSvg({ x: r.x - hw, z: r.z + hd }),
+    c: toSvg({ x: r.x, z: r.z }),
+    hw,
+    hd,
+  };
+}
+
+function extrudedWall(
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  h: number,
+  fill: string,
+  opacity = 0.85
+) {
   return (
-    <g opacity={0.55}>
-      <rect
-        x={c.x - 20}
-        y={c.y - 5}
-        width={40}
-        height={15}
-        rx={3}
-        fill="#243044"
-        opacity={0.4}
-      />
-      <rect x={c.x - 8} y={c.y - 16} width={16} height={10} rx={1.5} fill="#0f172a" opacity={0.45} />
-    </g>
+    <path
+      d={`M ${a.x} ${a.y} L ${b.x} ${b.y} L ${b.x} ${b.y - h} L ${a.x} ${a.y - h} Z`}
+      fill={fill}
+      opacity={opacity}
+      stroke="#2c333c"
+      strokeWidth={0.6}
+    />
   );
 }
 
-function roomLabel(
-  x: number,
-  y: number,
-  label: string,
-  featured: boolean,
-  accent?: string
-) {
-  const w = Math.max(96, label.length * 8.5);
+function roomLabel(x: number, y: number, label: string, featured: boolean, accent: string) {
+  const w = Math.max(88, label.length * 9);
   return (
-    <g>
+    <g transform={`translate(0, ${-6})`}>
       <rect
         x={x - w / 2}
-        y={y - 10}
+        y={y - 28}
         width={w}
-        height={featured ? 28 : 18}
-        rx={7}
-        fill="#1a2330"
-        opacity={0.82}
+        height={featured ? 26 : 18}
+        rx={6}
+        fill="#15202b"
+        opacity={0.88}
         filter="url(#softShadow)"
       />
       <text
         x={x}
-        y={y + 3}
+        y={y - 15}
         textAnchor="middle"
         fill="#f8fafc"
-        fontSize={featured ? 11 : 10}
+        fontSize={featured ? 12 : 11}
         fontWeight={800}
         fontFamily="var(--font-display)"
       >
         {label}
       </text>
       {featured && (
-        <text
-          x={x}
-          y={y + 14}
-          textAnchor="middle"
-          fill={accent || "#c4a35a"}
-          fontSize={8}
-          fontWeight={700}
-        >
-          ★ بارز
+        <text x={x} y={y - 5} textAnchor="middle" fill={accent} fontSize={8} fontWeight={700}>
+          ★ قسم بارز
         </text>
       )}
     </g>
   );
 }
 
-function glassMullions(cx: number, cy: number, rx: number, ry: number, count = 8) {
+function deskSet(cx: number, cz: number, count: number, color: string) {
   const nodes: ReactNode[] = [];
   for (let i = 0; i < count; i++) {
-    const a = (i / count) * Math.PI * 2;
-    const x2 = cx + Math.cos(a) * rx;
-    const y2 = cy + Math.sin(a) * ry;
+    const ox = (i - (count - 1) / 2) * 1.15;
+    const p = toSvg({ x: cx + ox, z: cz });
     nodes.push(
-      <line
-        key={i}
-        x1={cx}
-        y1={cy}
-        x2={x2}
-        y2={y2}
-        stroke="#d7e8f2"
-        strokeWidth={1.1}
-        opacity={0.35}
-      />
+      <g key={i}>
+        {/* desk top */}
+        <path
+          d={`M ${p.x - 18} ${p.y + 4}
+              L ${p.x + 18} ${p.y + 2}
+              L ${p.x + 16} ${p.y + 14}
+              L ${p.x - 16} ${p.y + 16} Z`}
+          fill="#6b5340"
+          stroke="#3d3228"
+          strokeWidth={1}
+        />
+        {/* desk front face */}
+        <path
+          d={`M ${p.x - 16} ${p.y + 16} L ${p.x + 16} ${p.y + 14} L ${p.x + 16} ${p.y + 22} L ${p.x - 16} ${p.y + 24} Z`}
+          fill="#4a3a2c"
+        />
+        {/* monitor */}
+        <rect x={p.x - 8} y={p.y - 6} width={16} height={11} rx={1.5} fill="#0f172a" stroke="#7eb8d4" strokeWidth={1} />
+        <rect x={p.x - 6} y={p.y - 4} width={12} height={7} fill="#7eb8d4" opacity={0.4} />
+        {/* chair */}
+        <ellipse cx={p.x} cy={p.y + 28} rx={9} ry={5} fill={color} opacity={0.35} />
+        <rect x={p.x - 7} y={p.y + 18} width={14} height={10} rx={3} fill="#3d4450" />
+      </g>
     );
   }
-  return nodes;
+  return <g opacity={0.92}>{nodes}</g>;
+}
+
+function furniture(r: RoomDef): ReactNode {
+  if (r.code === "MEETING") {
+    const c = toSvg({ x: r.x, z: r.z });
+    return (
+      <g>
+        <ellipse cx={c.x} cy={c.y + 6} rx={scaleX(1.35)} ry={scaleZ(0.95)} fill="#7a5a38" stroke="#4a3824" strokeWidth={2} />
+        <ellipse cx={c.x} cy={c.y + 4} rx={scaleX(1.05)} ry={scaleZ(0.7)} fill="#a67c52" opacity={0.55} />
+        {[0, 60, 120, 180, 240, 300].map((deg) => {
+          const a = (deg * Math.PI) / 180;
+          const p = toSvg({
+            x: r.x + Math.cos(a) * 1.7,
+            z: r.z + Math.sin(a) * 1.35,
+          });
+          return (
+            <g key={deg}>
+              <ellipse cx={p.x} cy={p.y + 4} rx={10} ry={6} fill="#c5d0da" stroke="#7a8a98" />
+              <rect x={p.x - 6} y={p.y - 6} width={12} height={10} rx={2} fill="#d9e2ea" />
+            </g>
+          );
+        })}
+      </g>
+    );
+  }
+  if (r.code === "LOUNGE" || r.shape === "hub") {
+    const sofa = toSvg({ x: r.x - 1.2, z: r.z + 0.4 });
+    const table = toSvg({ x: r.x + 0.6, z: r.z - 0.3 });
+    const plant = toSvg({ x: r.x + 2.2, z: r.z + 1.2 });
+    return (
+      <g>
+        <path
+          d={`M ${sofa.x - 28} ${sofa.y} L ${sofa.x + 36} ${sofa.y - 4} L ${sofa.x + 34} ${sofa.y + 14} L ${sofa.x - 26} ${sofa.y + 18} Z`}
+          fill="#cfc3b0"
+          stroke="#9a8a72"
+        />
+        <path
+          d={`M ${sofa.x - 26} ${sofa.y + 18} L ${sofa.x + 34} ${sofa.y + 14} L ${sofa.x + 34} ${sofa.y + 26} L ${sofa.x - 26} ${sofa.y + 30} Z`}
+          fill="#a89880"
+        />
+        <rect x={table.x - 14} y={table.y} width={28} height={16} rx={3} fill="#8b6a42" stroke="#5c4630" />
+        <circle cx={plant.x} cy={plant.y} r={12} fill="#4f7a55" opacity={0.85} />
+        <rect x={plant.x - 4} y={plant.y + 8} width={8} height={8} fill="#8b6914" />
+      </g>
+    );
+  }
+  if (r.shape === "balcony" || r.code === "RECEPTION") {
+    const desk = toSvg({ x: r.x + 0.3, z: r.z });
+    return (
+      <g>
+        <path
+          d={`M ${desk.x - 8} ${desk.y - 40} L ${desk.x + 10} ${desk.y - 42} L ${desk.x + 10} ${desk.y + 42} L ${desk.x - 8} ${desk.y + 44} Z`}
+          fill="#6b5340"
+          stroke="#3d3228"
+        />
+        <path
+          d={`M ${desk.x + 10} ${desk.y - 42} L ${desk.x + 18} ${desk.y - 40} L ${desk.x + 18} ${desk.y + 44} L ${desk.x + 10} ${desk.y + 42} Z`}
+          fill="#4a3a2c"
+        />
+        <circle cx={desk.x - 22} cy={desk.y - 48} r={11} fill="#5f8f62" />
+        <circle cx={desk.x - 22} cy={desk.y + 48} r={10} fill="#4f7a55" />
+      </g>
+    );
+  }
+  if (r.code === "KITCHEN") {
+    const a = toSvg({ x: r.x - 0.7, z: r.z - 0.4 });
+    return (
+      <g>
+        <rect x={a.x} y={a.y} width={scaleX(2.0)} height={14} rx={2} fill="#e8eef2" stroke="#9aa8b4" />
+        <rect x={a.x} y={a.y + 22} width={14} height={scaleZ(1.2)} rx={2} fill="#e8eef2" stroke="#9aa8b4" />
+      </g>
+    );
+  }
+  const n = r.code === "EXEC_HR" ? 3 : r.w && r.w > 4.5 ? 3 : 2;
+  return deskSet(r.x, r.z + (r.d || 3) * 0.08, n, r.color);
 }
 
 function renderRoom(r: RoomDef) {
-  const c = toSvg({ x: r.x, z: r.z });
   const featured = FEATURED_CODES.has(r.code) || !!r.featured;
-  const stroke = featured ? r.color : "#6d7a86";
-  const strokeW = featured ? 3.4 : 2.4;
+  const h = r.wallH || 22;
+  const wall = r.glass ? "url(#glassWall)" : "#5a6570";
+  const wallSide = r.glass ? "url(#glassWallSide)" : "#3d4450";
+  const corners = suiteCorners(r);
+  const { tl, tr, br, bl, c } = corners;
 
-  if (r.shape === "balcony") {
-    const rx = scaleX(r.r || 2.6);
-    const ry = scaleZ((r.d || 5.5) / 2);
-    const bodyW = scaleX((r.w || 3.4) * 0.95);
+  if (r.shape === "oval") {
+    const rx = scaleX(r.r || 2.5);
+    const ry = scaleZ((r.r || 2.5) * 0.78);
     return (
       <g key={r.code} filter="url(#softShadow)">
-        {/* Balcony deck slab */}
+        {/* south wall extrusion */}
+        <ellipse cx={c.x} cy={c.y + 4} rx={rx} ry={ry} fill="#2c333c" opacity={0.25} />
         <path
-          d={`M ${c.x + bodyW * 0.15} ${c.y - ry}
-              Q ${c.x - rx * 1.05} ${c.y - ry * 0.55} ${c.x - rx * 1.05} ${c.y}
-              Q ${c.x - rx * 1.05} ${c.y + ry * 0.55} ${c.x + bodyW * 0.15} ${c.y + ry}
-              Q ${c.x + bodyW * 0.55} ${c.y + ry * 0.35} ${c.x + bodyW * 0.55} ${c.y}
-              Q ${c.x + bodyW * 0.55} ${c.y - ry * 0.35} ${c.x + bodyW * 0.15} ${c.y - ry}
-              Z`}
-          fill={floorFill(r.floor)}
-          stroke={stroke}
-          strokeWidth={strokeW}
-        />
-        {/* Glass railing arc */}
-        <path
-          className="glass-shimmer"
-          d={`M ${c.x + bodyW * 0.05} ${c.y - ry * 0.92}
-              Q ${c.x - rx * 0.92} ${c.y - ry * 0.5} ${c.x - rx * 0.92} ${c.y}
-              Q ${c.x - rx * 0.92} ${c.y + ry * 0.5} ${c.x + bodyW * 0.05} ${c.y + ry * 0.92}`}
-          fill="none"
-          stroke="url(#glassStroke)"
-          strokeWidth={9}
-          strokeLinecap="round"
-          opacity={0.9}
-        />
-        <path
-          d={`M ${c.x + bodyW * 0.05} ${c.y - ry * 0.92}
-              Q ${c.x - rx * 0.92} ${c.y - ry * 0.5} ${c.x - rx * 0.92} ${c.y}
-              Q ${c.x - rx * 0.92} ${c.y + ry * 0.5} ${c.x + bodyW * 0.05} ${c.y + ry * 0.92}`}
-          fill="none"
-          stroke="#f0f7fb"
-          strokeWidth={2}
-          strokeLinecap="round"
+          d={`M ${c.x - rx} ${c.y} A ${rx} ${ry} 0 0 0 ${c.x + rx} ${c.y}
+              L ${c.x + rx} ${c.y - h} A ${rx} ${ry} 0 0 1 ${c.x - rx} ${c.y - h} Z`}
+          fill={wall}
           opacity={0.55}
         />
-        {/* Soft balcony glow */}
-        <ellipse
-          className="balcony-glow"
-          cx={c.x - rx * 0.35}
-          cy={c.y}
-          rx={rx * 0.7}
-          ry={ry * 0.55}
-          fill="#c4a35a"
-          opacity={0.12}
-        />
-        {roomFurniture(r)}
-        {roomLabel(c.x - rx * 0.2, c.y - ry - 14, r.label, true, r.color)}
-      </g>
-    );
-  }
-
-  if (r.shape === "circle" || r.shape === "hub") {
-    const rx = scaleX(r.r || 2);
-    const ry = scaleZ(r.r || 2);
-    return (
-      <g key={r.code} filter="url(#softShadow)">
-        {/* Outer structural ring */}
+        <ellipse cx={c.x} cy={c.y - h} rx={rx} ry={ry} fill={floorFill(r.floor)} stroke={r.color} strokeWidth={2.6} />
         <ellipse
           cx={c.x}
-          cy={c.y}
-          rx={rx + 4}
-          ry={ry + 4}
-          fill="#3d4450"
-          opacity={0.22}
-        />
-        <ellipse
-          cx={c.x}
-          cy={c.y}
-          rx={rx}
-          ry={ry}
-          fill={floorFill(r.floor)}
-          stroke={stroke}
-          strokeWidth={strokeW}
-        />
-        {/* Frosted glass wall ring */}
-        <ellipse
-          className={r.glassArc ? "glass-shimmer" : undefined}
-          cx={c.x}
-          cy={c.y}
-          rx={rx - 3}
-          ry={ry - 3}
+          cy={c.y - h}
+          rx={rx - 6}
+          ry={ry - 5}
           fill="url(#glassFill)"
           stroke="url(#glassStroke)"
-          strokeWidth={r.shape === "hub" ? 11 : 7}
-          opacity={r.shape === "hub" ? 0.35 : 0.55}
+          strokeWidth={5}
+          opacity={0.45}
+          className="glass-shimmer"
         />
-        {r.glassArc && (
-          <>
-            {glassMullions(c.x, c.y, rx - 6, ry - 6, 7)}
-            <path
-              d={`M ${c.x - rx * 0.78} ${c.y - ry * 0.5}
-                  A ${rx * 0.98} ${ry * 0.98} 0 0 1 ${c.x + rx * 0.88} ${c.y - ry * 0.12}`}
-              fill="none"
-              stroke="#f4fbff"
-              strokeWidth={3.5}
-              strokeLinecap="round"
-              opacity={0.65}
-            />
-          </>
-        )}
-        {r.shape === "hub" && (
-          <ellipse
-            cx={c.x}
-            cy={c.y}
-            rx={rx - 18}
-            ry={ry - 18}
-            fill="none"
-            stroke="#b9a48a"
-            strokeWidth={10}
-            strokeDasharray="28 14"
-            opacity={0.45}
-          />
-        )}
-        {roomFurniture(r)}
-        {roomLabel(c.x, c.y - ry - 12, r.label, featured, r.color)}
+        <g transform={`translate(0, ${-h})`}>{furniture(r)}</g>
+        {roomLabel(c.x, c.y - h - ry + 8, r.label, featured, r.color)}
       </g>
     );
   }
 
-  const w = scaleX(r.w || 3);
-  const h = scaleZ(r.d || 3);
-  const x = c.x - w / 2;
-  const y = c.y - h / 2;
-  const round = Math.min(22, Math.min(w, h) * 0.22);
+  if (r.shape === "balcony") {
+    const deck = [
+      toSvg({ x: r.x - 1.9, z: r.z - 2.6 }),
+      toSvg({ x: r.x + 1.5, z: r.z - 2.7 }),
+      toSvg({ x: r.x + 1.7, z: r.z + 2.7 }),
+      toSvg({ x: r.x - 1.9, z: r.z + 2.6 }),
+      toSvg({ x: r.x - 2.6, z: r.z + 0.9 }),
+      toSvg({ x: r.x - 2.6, z: r.z - 0.9 }),
+    ];
+    const poly = deck.map((p) => `${p.x},${p.y}`).join(" ");
+    const polyUp = deck.map((p) => `${p.x},${p.y - h}`).join(" ");
+    return (
+      <g key={r.code} filter="url(#softShadow)">
+        <polygon points={poly} fill="#2c333c" opacity={0.3} />
+        {extrudedWall(deck[5], deck[0], h, wallSide, 0.7)}
+        {extrudedWall(deck[0], deck[1], h, wall, 0.5)}
+        {extrudedWall(deck[4], deck[5], h, wallSide, 0.75)}
+        <polygon points={polyUp} fill={floorFill(r.floor)} stroke={r.color} strokeWidth={2.8} />
+        <path
+          className="glass-shimmer balcony-glow"
+          d={`M ${deck[5].x} ${deck[5].y - h} Q ${deck[5].x - 18} ${c.y - h} ${deck[4].x} ${deck[4].y - h}`}
+          fill="none"
+          stroke="url(#glassStroke)"
+          strokeWidth={8}
+          strokeLinecap="round"
+        />
+        <g transform={`translate(0, ${-h})`}>{furniture(r)}</g>
+        {roomLabel(c.x - 10, c.y - h - 50, r.label, true, r.color)}
+      </g>
+    );
+  }
+
+  // Soft suite / hub / utility — rounded parallelogram floor + extruded walls
+  const roundHint = r.shape === "hub" ? 18 : r.shape === "utility" ? 8 : 14;
+  const floorPath = `M ${tl.x + roundHint} ${tl.y}
+    L ${tr.x - roundHint} ${tr.y}
+    Q ${tr.x} ${tr.y} ${tr.x} ${tr.y + roundHint * 0.4}
+    L ${br.x} ${br.y - roundHint * 0.4}
+    Q ${br.x} ${br.y} ${br.x - roundHint} ${br.y}
+    L ${bl.x + roundHint} ${bl.y}
+    Q ${bl.x} ${bl.y} ${bl.x} ${bl.y - roundHint * 0.4}
+    L ${tl.x} ${tl.y + roundHint * 0.4}
+    Q ${tl.x} ${tl.y} ${tl.x + roundHint} ${tl.y} Z`;
+
+  const up = (p: { x: number; y: number }) => ({ x: p.x, y: p.y - h });
+
   return (
     <g key={r.code} filter="url(#softShadow)">
-      <rect
-        x={x}
-        y={y}
-        width={w}
-        height={h}
-        rx={round}
+      {/* ground shadow */}
+      <path d={floorPath} fill="#1e293b" opacity={0.22} transform="translate(6, 10)" />
+      {/* walls (draw before floor top) */}
+      {extrudedWall(bl, br, h, wallSide, 0.88)}
+      {extrudedWall(br, tr, h, wall, r.glass ? 0.45 : 0.8)}
+      {r.glass && (
+        <path
+          className="glass-shimmer"
+          d={`M ${up(br).x} ${up(br).y} L ${up(tr).x} ${up(tr).y} L ${tr.x} ${tr.y} L ${br.x} ${br.y} Z`}
+          fill="url(#glassFill)"
+          opacity={0.5}
+          stroke="url(#glassStroke)"
+          strokeWidth={2}
+        />
+      )}
+      {/* floor top slab */}
+      <path
+        d={`M ${up(tl).x + roundHint} ${up(tl).y}
+          L ${up(tr).x - roundHint} ${up(tr).y}
+          Q ${up(tr).x} ${up(tr).y} ${up(tr).x} ${up(tr).y + roundHint * 0.4}
+          L ${up(br).x} ${up(br).y - roundHint * 0.4}
+          Q ${up(br).x} ${up(br).y} ${up(br).x - roundHint} ${up(br).y}
+          L ${up(bl).x + roundHint} ${up(bl).y}
+          Q ${up(bl).x} ${up(bl).y} ${up(bl).x} ${up(bl).y - roundHint * 0.4}
+          L ${up(tl).x} ${up(tl).y + roundHint * 0.4}
+          Q ${up(tl).x} ${up(tl).y} ${up(tl).x + roundHint} ${up(tl).y} Z`}
         fill={floorFill(r.floor)}
-        stroke={stroke}
-        strokeWidth={strokeW}
+        stroke={featured ? r.color : "#6d7a86"}
+        strokeWidth={featured ? 2.8 : 1.8}
       />
-      <rect
-        x={x + 5}
-        y={y + 5}
-        width={Math.max(0, w - 10)}
-        height={Math.max(0, h - 10)}
-        rx={Math.max(6, round - 6)}
-        fill="none"
-        stroke="#8aa0b0"
-        strokeWidth={3.5}
-        opacity={0.35}
-      />
-      {roomFurniture(r)}
-      {roomLabel(c.x, y - 12, r.label, featured, r.color)}
+      {/* soft rug */}
+      {r.shape !== "utility" && (
+        <ellipse
+          cx={c.x}
+          cy={c.y - h + 4}
+          rx={scaleX((r.w || 4) * 0.28)}
+          ry={scaleZ((r.d || 3) * 0.22)}
+          fill="#c9b496"
+          opacity={0.35}
+        />
+      )}
+      <g transform={`translate(0, ${-h})`}>{furniture(r)}</g>
+      {roomLabel(c.x, Math.min(up(tl).y, up(tr).y) + 6, r.label, featured, r.color)}
     </g>
   );
 }
@@ -504,7 +355,7 @@ type Props = {
   className?: string;
 };
 
-/** Architectural organic plan — walnut pods, frosted glass, reception balcony. */
+/** ¾ / isometric company floor — wood suites, glass walls, depth. */
 export default function ArchitecturalFloor({ children, showLegend = true, className }: Props) {
   const hub = toSvg(HUB);
   const envelope = {
@@ -514,190 +365,120 @@ export default function ArchitecturalFloor({ children, showLegend = true, classN
     ry: scaleZ(BUILDING.rz),
   };
 
+  // Painter's algorithm: north rooms first (higher wall occlusion)
+  const sorted = [...PLAN_ROOMS].sort((a, b) => a.z - b.z || a.x - b.x);
+
   return (
-    <div className={`relative h-full min-h-[480px] w-full overflow-hidden ${className || ""}`}>
+    <div className={`relative h-full min-h-[520px] w-full overflow-hidden ${className || ""}`}>
       <svg
         viewBox={`0 0 ${SVG_W} ${SVG_H}`}
         className="h-full w-full"
         role="img"
-        aria-label="مخطط المكتب المعماري المنحني"
+        aria-label="مكتب الشركة بمنظور شبه ثلاثي الأبعاد"
       >
         <defs>
-          <pattern id="woodFloor" width="36" height="12" patternUnits="userSpaceOnUse">
-            <rect width="36" height="12" fill="#a67c52" />
-            <path d="M0 12 H36" stroke="#7a5a38" strokeWidth="1.1" opacity={0.9} />
-            <path d="M0 6 H36" stroke="#b8956c" strokeWidth="0.7" opacity={0.5} />
-            <path d="M10 0 V12" stroke="#8b6a42" strokeWidth="0.45" opacity={0.3} />
-            <path d="M24 0 V12" stroke="#8b6a42" strokeWidth="0.4" opacity={0.22} />
-            <path d="M3 1 Q 8 3 14 1" fill="none" stroke="#c4a574" strokeWidth="0.4" opacity={0.25} />
+          <pattern id="woodFloor" width="40" height="14" patternUnits="userSpaceOnUse">
+            <rect width="40" height="14" fill="#a67c52" />
+            <path d="M0 14 H40" stroke="#6f5134" strokeWidth="1.2" />
+            <path d="M0 7 H40" stroke="#b8956c" strokeWidth="0.7" opacity={0.55} />
+            <path d="M12 0 V14" stroke="#8b6a42" strokeWidth="0.5" opacity={0.3} />
+            <path d="M28 0 V14" stroke="#8b6a42" strokeWidth="0.4" opacity={0.22} />
           </pattern>
-          <radialGradient id="windowLight" cx="30%" cy="20%" r="70%">
-            <stop offset="0%" stopColor="#fff8e8" stopOpacity="0.55" />
-            <stop offset="45%" stopColor="#e8f0f6" stopOpacity="0.18" />
-            <stop offset="100%" stopColor="#000000" stopOpacity="0" />
-          </radialGradient>
-          <pattern id="deckFloor" width="14" height="28" patternUnits="userSpaceOnUse">
-            <rect width="14" height="28" fill="#8f7350" />
-            <path d="M14 0 V28" stroke="#6f583c" strokeWidth="1.2" opacity={0.7} />
-            <path d="M7 0 V28" stroke="#a08460" strokeWidth="0.5" opacity={0.35} />
+          <pattern id="deckFloor" width="16" height="32" patternUnits="userSpaceOnUse">
+            <rect width="16" height="32" fill="#8f7350" />
+            <path d="M16 0 V32" stroke="#5c4630" strokeWidth="1.3" />
           </pattern>
-          <pattern id="tileFloor" width="20" height="20" patternUnits="userSpaceOnUse">
-            <rect width="20" height="20" fill="#e4e9ee" />
-            <path d="M20 0 H0 V20" fill="none" stroke="#c5ced6" strokeWidth="0.8" />
+          <pattern id="tileFloor" width="18" height="18" patternUnits="userSpaceOnUse">
+            <rect width="18" height="18" fill="#e4e9ee" />
+            <path d="M18 0 H0 V18" fill="none" stroke="#c5ced6" strokeWidth="0.8" />
           </pattern>
           <pattern id="stoneFloor" width="18" height="18" patternUnits="userSpaceOnUse">
             <rect width="18" height="18" fill="#cfc7ba" />
             <path d="M18 0 H0 V18" fill="none" stroke="#b5ad9e" strokeWidth="0.85" />
           </pattern>
           <linearGradient id="siteGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#9aa8b4" />
-            <stop offset="45%" stopColor="#b8c2cb" />
-            <stop offset="100%" stopColor="#8f9ba6" />
+            <stop offset="0%" stopColor="#8fa0ae" />
+            <stop offset="50%" stopColor="#b7c2cc" />
+            <stop offset="100%" stopColor="#6f7f8c" />
           </linearGradient>
-          <radialGradient id="yardGlow" cx="42%" cy="40%" r="70%">
-            <stop offset="0%" stopColor="#d5dde4" />
-            <stop offset="55%" stopColor="#b4bfc9" />
-            <stop offset="100%" stopColor="#7f8c98" />
+          <radialGradient id="dayLight" cx="28%" cy="18%" r="75%">
+            <stop offset="0%" stopColor="#fff6e0" stopOpacity="0.55" />
+            <stop offset="40%" stopColor="#dce8f2" stopOpacity="0.2" />
+            <stop offset="100%" stopColor="#000" stopOpacity="0" />
           </radialGradient>
           <linearGradient id="glassStroke" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#eaf6fc" />
-            <stop offset="45%" stopColor="#7eb8d4" />
-            <stop offset="100%" stopColor="#d7eef8" />
+            <stop offset="0%" stopColor="#f2fbff" />
+            <stop offset="50%" stopColor="#7eb8d4" />
+            <stop offset="100%" stopColor="#e8f6fc" />
           </linearGradient>
           <linearGradient id="glassFill" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#d7eef8" stopOpacity="0.45" />
-            <stop offset="100%" stopColor="#7eb8d4" stopOpacity="0.12" />
+            <stop offset="0%" stopColor="#eaf6fc" stopOpacity="0.55" />
+            <stop offset="100%" stopColor="#7eb8d4" stopOpacity="0.15" />
           </linearGradient>
-          <filter id="softShadow" x="-25%" y="-25%" width="150%" height="150%">
-            <feDropShadow dx="0" dy="2" stdDeviation="2.2" floodColor="#1e293b" floodOpacity="0.28" />
+          <linearGradient id="glassWall" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#d7eef8" stopOpacity="0.65" />
+            <stop offset="100%" stopColor="#5f8fad" stopOpacity="0.4" />
+          </linearGradient>
+          <linearGradient id="glassWallSide" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#9ec5d8" stopOpacity="0.55" />
+            <stop offset="100%" stopColor="#4a6578" stopOpacity="0.5" />
+          </linearGradient>
+          <filter id="softShadow" x="-30%" y="-30%" width="160%" height="160%">
+            <feDropShadow dx="2" dy="4" stdDeviation="3" floodColor="#0f172a" floodOpacity="0.35" />
           </filter>
-          <marker id="arrowTip" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
-            <path d="M0,0 L6,3 L0,6 Z" fill="#c4a35a" />
-          </marker>
         </defs>
 
-        {/* Cool architectural site with soft daylight */}
-        <rect width={SVG_W} height={SVG_H} fill="url(#yardGlow)" />
-        <rect width={SVG_W} height={SVG_H} fill="url(#windowLight)" />
-        <ellipse
-          cx={envelope.cx}
-          cy={envelope.cy + 18}
-          rx={envelope.rx + 40}
-          ry={envelope.ry + 28}
-          fill="#6d7a86"
-          opacity={0.12}
-        />
+        <rect width={SVG_W} height={SVG_H} fill="url(#siteGrad)" />
+        <rect width={SVG_W} height={SVG_H} fill="url(#dayLight)" />
 
-        {/* Organic building envelope with thick graphite wall */}
+        {/* Building plate */}
         <ellipse
-          cx={envelope.cx}
-          cy={envelope.cy}
-          rx={envelope.rx + 6}
-          ry={envelope.ry + 6}
-          fill="#3d4450"
-          opacity={0.35}
+          cx={envelope.cx + 8}
+          cy={envelope.cy + 18}
+          rx={envelope.rx + 36}
+          ry={envelope.ry + 28}
+          fill="#1e293b"
+          opacity={0.18}
         />
         <ellipse
           cx={envelope.cx}
           cy={envelope.cy}
           rx={envelope.rx}
           ry={envelope.ry}
-          fill="url(#siteGrad)"
+          fill="#c5cdd4"
           stroke="#2c333c"
-          strokeWidth={7}
+          strokeWidth={6}
           filter="url(#softShadow)"
         />
         <ellipse
           cx={envelope.cx}
           cy={envelope.cy}
-          rx={envelope.rx - 10}
+          rx={envelope.rx - 12}
           ry={envelope.ry - 10}
-          fill="#c5cdd4"
-          stroke="#8aa0b0"
-          strokeWidth={2}
-          opacity={0.55}
+          fill="#d5dde4"
+          opacity={0.7}
         />
 
-        {/* Warm corridor bands through the hub */}
+        {/* Corridor wash through hub */}
         <path
-          d={`M ${toSvg({ x: -10.2, z: -0.2 }).x} ${toSvg({ x: -10.2, z: -0.2 }).y}
-              Q ${hub.x - 36} ${hub.y - 8} ${hub.x} ${hub.y}
-              Q ${hub.x + 90} ${hub.y - 28} ${toSvg({ x: 6.8, z: -5.3 }).x} ${toSvg({ x: 6.8, z: -5.3 }).y}`}
+          d={`M ${toSvg({ x: -10, z: 0 }).x} ${toSvg({ x: -10, z: 0 }).y}
+              Q ${hub.x} ${hub.y} ${toSvg({ x: 7, z: -5 }).x} ${toSvg({ x: 7, z: -5 }).y}`}
           fill="none"
           stroke="#a89070"
-          strokeWidth={30}
+          strokeWidth={34}
           strokeLinecap="round"
-          opacity={0.28}
-        />
-        <path
-          d={`M ${hub.x} ${hub.y}
-              Q ${hub.x + 18} ${hub.y + 78} ${toSvg({ x: -1.5, z: 6.35 }).x} ${toSvg({ x: -1.5, z: 6.35 }).y}`}
-          fill="none"
-          stroke="#a89070"
-          strokeWidth={26}
-          strokeLinecap="round"
-          opacity={0.24}
+          opacity={0.22}
         />
 
-        {PLAN_ROOMS.filter((r) => r.shape === "hub").map(renderRoom)}
-        {PLAN_ROOMS.filter((r) => r.shape !== "hub").map(renderRoom)}
-
-        {Object.entries(PLAN_DESKS).map(([name, p]) => {
-          const s = toSvg(p);
-          return (
-            <rect
-              key={name}
-              x={s.x - 8}
-              y={s.y - 3}
-              width={16}
-              height={8}
-              rx={2}
-              fill="#1e293b"
-              opacity={0.2}
-            />
-          );
-        })}
-
-        <g>
-          <rect
-            x={toSvg({ x: -12.0, z: -4.5 }).x - 42}
-            y={toSvg({ x: -12.0, z: -4.5 }).y - 12}
-            width={84}
-            height={20}
-            rx={6}
-            fill="#1a2330"
-            opacity={0.7}
-          />
-          <text
-            x={toSvg({ x: -12.0, z: -4.5 }).x}
-            y={toSvg({ x: -12.0, z: -4.5 }).y + 2}
-            textAnchor="middle"
-            fill="#f4f1ea"
-            fontSize={11}
-            fontWeight={800}
-            fontFamily="var(--font-display)"
-          >
-            مدخل الاستقبال
-          </text>
-          <path
-            d={`M ${toSvg({ x: -12.0, z: -4.1 }).x} ${toSvg({ x: -12.0, z: -4.1 }).y}
-                L ${toSvg({ x: -11.2, z: -2.6 }).x} ${toSvg({ x: -11.2, z: -2.6 }).y}`}
-            stroke="#c4a35a"
-            strokeWidth={2.5}
-            markerEnd="url(#arrowTip)"
-          />
-        </g>
+        {sorted.map(renderRoom)}
 
         {children}
       </svg>
 
       {showLegend && (
-        <div className="pointer-events-none absolute bottom-2 left-2 right-2 flex flex-wrap gap-2 text-[10px] text-[#2c333c]">
-          <span className="rounded-lg bg-[#d5dde4]/92 px-2.5 py-1 shadow-sm backdrop-blur">
-            مخطط معماري · زجاج منحني · شرفة استقبال · خشب جوز
-          </span>
-          <span className="rounded-lg bg-[#c4a35a]/25 px-2.5 py-1 text-[#5c4630]">
-            ★ إدارة · قانوني · جودة · استقبال · تواصل
+        <div className="pointer-events-none absolute bottom-2 left-2 right-2 flex flex-wrap gap-2 text-[10px] text-[#1a2330]">
+          <span className="rounded-lg bg-[#e8eef4]/92 px-2.5 py-1 shadow-sm backdrop-blur">
+            منظور مكتبي · مكاتب خشب · جدران زجاج · موظفون حقيقيون
           </span>
         </div>
       )}
