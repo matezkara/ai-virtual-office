@@ -78,17 +78,17 @@ export default function AuthGate() {
     return <LoginForm onSuccess={() => void refreshMe()} />;
   }
 
-  // No password secrets and no Cursor identity → show setup hint + login if they set secrets later.
+  // No owner secrets yet → setup hint (do not treat every visitor as owner).
   if (me && !me.canWrite && !me.passwordAuthConfigured) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#0b1220] px-4 text-center text-white">
         <h1 className="text-2xl font-bold">المكتب الافتراضي الذكي</h1>
         <p className="max-w-md text-sm leading-relaxed text-white/70">
-          لم تُضبط بيانات الدخول بعد. على Vercel (أو أي استضافة) عيّن الأسرار{" "}
+          صلاحيات المدير غير مضبوطة. عيّن{" "}
           <code className="text-teal-200">ADMIN_USER</code> و{" "}
-          <code className="text-teal-200">ADMIN_PASSWORD_HASH</code> و{" "}
+          <code className="text-teal-200">ADMIN_PASSWORD_HASH</code> (واختيارياً{" "}
+          <code className="text-teal-200">APP_OWNER_USER_ID</code> على Cursor) مع{" "}
           <code className="text-teal-200">DATABASE_URL</code> ثم أعد التحميل.
-          راجع README لخطوات التجزئة والنشر.
         </p>
         <button
           type="button"

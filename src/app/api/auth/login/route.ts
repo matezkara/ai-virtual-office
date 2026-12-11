@@ -57,7 +57,18 @@ export async function POST(req: NextRequest) {
   }
 
   const admin = getAdminUsername()!;
-  const token = createSessionToken(admin);
+  let token: string;
+  try {
+    token = createSessionToken(admin);
+  } catch {
+    return NextResponse.json(
+      {
+        error:
+          "تعذر إنشاء الجلسة — تأكد من ADMIN_PASSWORD_HASH في أسرار الاستضافة",
+      },
+      { status: 503, headers: privateNoStore }
+    );
+  }
   return NextResponse.json(
     { ok: true, username: admin, authMode: "password" },
     {

@@ -19,12 +19,15 @@ export async function POST(req: NextRequest) {
   if (limited) return limited;
 
   try {
-    const { topic, mode } = await req.json();
-    if (!topic) {
+    const body = await req.json().catch(() => null);
+    const rawTopic = typeof body?.topic === "string" ? body.topic.trim() : "";
+    if (!rawTopic) {
       return NextResponse.json({ error: "موضوع الاجتماع مطلوب" }, { status: 400, headers: privateNoStore });
     }
-
-    const meetingMode = mode === "allhands" ? "allhands" : "executive";
+    // Bound paid AI spend: short topic + capped speakers.
+    const topic = rawTopic.slice(0, 500);
+    const meetingMode = body?.mode === "allhands" ? "allhands" : "executive";
+    const MAX_SPEAKERS = 6;
 
     let agents;
     if (meetingMode === "executive") {
@@ -45,8 +48,10 @@ export async function POST(req: NextRequest) {
       agents = await prisma.agent.findMany({
         where: { status: { in: ["ACTIVE", "BUSY", "TRAINING"] } },
         include: { department: true },
+        take: MAX_SPEAKERS,
       });
     }
+    agents = agents.slice(0, MAX_SPEAKERS);
 
     const responses = [];
     for (const agent of agents) {
