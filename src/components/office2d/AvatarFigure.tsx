@@ -64,8 +64,8 @@ export default function AvatarFigure({
   const seated = phase === "desk" || phase === "meeting" || phase === "training";
   const working = phase === "desk" || phase === "training";
 
-  // Large on-floor scale so people dominate over room geometry
-  const s = 1.55;
+  // Readable people without burying room labels (QA: 1.55 overcrowded)
+  const s = 1.28;
 
   return (
     <g transform={`scale(${s})`}>
@@ -274,12 +274,12 @@ export default function AvatarFigure({
       </g>
 
       {/* Name */}
-      <rect x={-30} y={-42} width={60} height={14} rx={6} fill="#15202b" opacity={0.9} />
+      <rect x={-26} y={-38} width={52} height={12} rx={5} fill="#15202b" opacity={0.88} />
       <text
-        y={-32}
+        y={-29}
         textAnchor="middle"
         fill="#f8fafc"
-        fontSize={11}
+        fontSize={10}
         fontWeight={700}
         fontFamily="var(--font-display)"
       >
