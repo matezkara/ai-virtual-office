@@ -36,8 +36,24 @@ export async function POST(req: NextRequest) {
   if (limited) return limited;
 
   try {
-    const body = await req.json();
-    const { action, topic, content, agentId, attendeeIds, autoSpecialists } = body;
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json(
+        { error: "طلب غير صالح" },
+        { status: 400, headers: privateNoStore }
+      );
+    }
+    const action = typeof body.action === "string" ? body.action : "";
+    const topic =
+      typeof body.topic === "string" ? body.topic.trim().slice(0, 500) : "";
+    const contentRaw =
+      typeof body.content === "string" ? body.content.trim() : "";
+    const content = contentRaw.slice(0, 2000);
+    const agentId = typeof body.agentId === "string" ? body.agentId : undefined;
+    const attendeeIds = body.attendeeIds;
+    const autoSpecialists = body.autoSpecialists;
+    const MAX_ATTENDEES = 8;
+    const MAX_OPENING_SPEAKERS = 3;
 
     if (action === "start") {
       const all = await prisma.agent.findMany({
@@ -46,12 +62,12 @@ export async function POST(req: NextRequest) {
       });
 
       let ids: string[] = Array.isArray(attendeeIds)
-        ? attendeeIds.filter((x: unknown) => typeof x === "string")
+        ? attendeeIds.filter((x: unknown) => typeof x === "string").slice(0, MAX_ATTENDEES)
         : [];
 
       if (ids.length === 0 || autoSpecialists !== false) {
         if (ids.length === 0) {
-          ids = matchSpecialistsByTopic(topic || "", all);
+          ids = matchSpecialistsByTopic(topic || "", all).slice(0, MAX_ATTENDEES);
         }
       }
 
@@ -59,6 +75,7 @@ export async function POST(req: NextRequest) {
       if (ids.length === 0) {
         ids = all.filter((a) => a.isDepartmentHead).slice(0, 6).map((a) => a.id);
       }
+      ids = ids.slice(0, MAX_ATTENDEES);
 
       const attendees = all.filter((a) => ids.includes(a.id));
       const live = startLiveMeeting(
@@ -67,8 +84,10 @@ export async function POST(req: NextRequest) {
         "live"
       );
 
-      const speakers = attendees.filter((a) => a.isDepartmentHead).slice(0, 4);
-      const pool = speakers.length ? speakers : attendees.slice(0, 3);
+      const speakers = attendees.filter((a) => a.isDepartmentHead).slice(0, MAX_OPENING_SPEAKERS);
+      const pool = speakers.length
+        ? speakers
+        : attendees.slice(0, MAX_OPENING_SPEAKERS);
       for (const h of pool) {
         const reply = await meetingBroadcast(h.name, h.role, live.topic, "live");
         addLiveMessage({

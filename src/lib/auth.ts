@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   getIdentity,
   requireIdentity,
+  requireTeamRole,
   type VerifiedIdentity,
 } from "../../cursor/identity";
 import { passwordAuthConfigured } from "./password";
@@ -51,6 +52,66 @@ async function readyDb(): Promise<Response | null> {
   }
 }
 
+function forbidden(message = "غير مصرح — عمليات التعديل للمدير فقط") {
+  return NextResponse.json(
+    { error: message },
+    { status: 403, headers: privateNoStore }
+  );
+}
+
+/** True when APP_OWNER_* secrets name this Cursor identity. */
+export function isConfiguredOwner(identity: VerifiedIdentity): boolean {
+  const ownerSub = process.env.APP_OWNER_SUB?.trim();
+  const ownerUserId = process.env.APP_OWNER_USER_ID?.trim();
+
+  if (ownerSub && identity.sub === ownerSub) return true;
+
+  if (ownerUserId) {
+    if (
+      identity.kind === "person" &&
+      identity.userId > 0 &&
+      String(identity.userId) === ownerUserId
+    ) {
+      return true;
+    }
+    if (
+      identity.kind === "key" &&
+      "ownerUserId" in identity &&
+      identity.ownerUserId != null &&
+      String(identity.ownerUserId) === ownerUserId
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+export function ownerSecretsConfigured(): boolean {
+  return (
+    !!process.env.APP_OWNER_SUB?.trim() ||
+    !!process.env.APP_OWNER_USER_ID?.trim() ||
+    passwordAuthConfigured()
+  );
+}
+
+/**
+ * True only for an explicit owner — never “any signed-in person”.
+ * Password session, team admin, or APP_OWNER_* match.
+ */
+export function isOwner(identity: OwnerIdentity): boolean {
+  if (identity.kind === "password") return true;
+
+  if (identity.simulated) return true;
+
+  if (identity.appVisibility === "team") {
+    const admin = requireTeamRole(identity, ["admin"]);
+    return !(admin instanceof Response);
+  }
+
+  return isConfiguredOwner(identity);
+}
+
 /**
  * Reads: attach an optional owner (password session or Cursor) and ensure DB.
  * Does not reject anonymous callers — list/state endpoints that use this stay readable.
@@ -73,8 +134,8 @@ export async function requireAuth(
 }
 
 /**
- * Mutations + paid AI: require password session cookie OR Cursor identity.
- * Password auth bypasses requireIdentity so the office works without Cursor sign-in.
+ * Mutations + paid AI: password session, team admin, or APP_OWNER_* match.
+ * Does not treat every Cursor invitee as the owner.
  */
 export async function requireOwner(
   request: Request
@@ -90,7 +151,7 @@ export async function requireOwner(
   if (identity instanceof Response) {
     const message = passwordAuthConfigured()
       ? "يلزم تسجيل الدخول باسم المستخدم وكلمة المرور"
-      : "يلزم تسجيل الدخول عبر Cursor، أو ضبط ADMIN_USER / ADMIN_PASSWORD_HASH للاستضافة المستقلة";
+      : "يلزم تسجيل الدخول عبر Cursor مع ضبط APP_OWNER_SUB أو APP_OWNER_USER_ID، أو ضبط ADMIN_USER / ADMIN_PASSWORD_HASH";
     return NextResponse.json(
       { error: message },
       { status: 401, headers: privateNoStore }
@@ -99,6 +160,14 @@ export async function requireOwner(
 
   const dbError = await readyDb();
   if (dbError) return dbError;
+
+  if (!isOwner(identity)) {
+    return forbidden(
+      ownerSecretsConfigured()
+        ? "غير مصرح — هذه العملية للمدير فقط"
+        : "غير مصرح — اضبط APP_OWNER_SUB أو APP_OWNER_USER_ID، أو ADMIN_USER / ADMIN_PASSWORD_HASH"
+    );
+  }
 
   return identity;
 }

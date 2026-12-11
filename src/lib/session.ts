@@ -9,35 +9,46 @@ type SessionPayload = {
   exp: number;
 };
 
-function sessionSecret(): string {
+/**
+ * Session HMAC key derived from ADMIN_PASSWORD_HASH (already a host secret).
+ * Optional SESSION_SECRET overrides when set (e.g. local Vercel). Never a fixed constant alone.
+ */
+function sessionSecret(): string | null {
   const explicit = process.env.SESSION_SECRET?.trim();
   if (explicit && explicit.length >= 16) return explicit;
-  // Derive a stable secret when SESSION_SECRET is unset (local / first deploy).
-  // Prefer setting SESSION_SECRET explicitly in production.
-  const hash = process.env.ADMIN_PASSWORD_HASH?.trim() ?? "";
-  const user = process.env.ADMIN_USER?.trim() ?? "";
-  return `office-derived:${user}:${hash.slice(0, 48)}`;
+
+  const hash = process.env.ADMIN_PASSWORD_HASH?.trim();
+  if (!hash) return null;
+  return createHmac("sha256", "ai-virtual-office-session-v1")
+    .update(hash)
+    .digest("hex");
 }
 
-function sign(body: string): string {
-  return createHmac("sha256", sessionSecret()).update(body).digest("base64url");
+function sign(body: string, secret: string): string {
+  return createHmac("sha256", secret).update(body).digest("base64url");
 }
 
 export function createSessionToken(username: string): string {
+  const secret = sessionSecret();
+  if (!secret) {
+    throw new Error("ADMIN_PASSWORD_HASH required to sign sessions");
+  }
   const payload: SessionPayload = {
     u: username,
     exp: Math.floor(Date.now() / 1000) + MAX_AGE_SEC,
   };
   const body = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
-  return `${body}.${sign(body)}`;
+  return `${body}.${sign(body, secret)}`;
 }
 
 export function verifySessionToken(token: string | undefined | null): SessionPayload | null {
   if (!token || !passwordAuthConfigured()) return null;
+  const secret = sessionSecret();
+  if (!secret) return null;
   const parts = token.split(".");
   if (parts.length !== 2) return null;
   const [body, sig] = parts;
-  const expected = sign(body);
+  const expected = sign(body, secret);
   try {
     const a = Buffer.from(sig);
     const b = Buffer.from(expected);
