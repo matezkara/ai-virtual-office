@@ -1,10 +1,10 @@
 import AppErrorBoundary from "@/components/AppErrorBoundary";
-import OfficeApp from "@/components/OfficeApp";
+import AuthGate from "@/components/AuthGate";
 
 export default function Home() {
   return (
     <AppErrorBoundary>
-      <OfficeApp />
+      <AuthGate />
     </AppErrorBoundary>
   );
 }

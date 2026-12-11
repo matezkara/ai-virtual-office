@@ -8,6 +8,7 @@ import {
   Inbox,
   LayoutDashboard,
   Loader2,
+  LogOut,
   Megaphone,
   Play,
   RefreshCw,
@@ -54,10 +55,27 @@ export default function OfficeApp() {
   const [workNote, setWorkNote] = useState<string | null>(null);
   const [taskProgress, setTaskProgress] = useState<TaskProgressState | null>(null);
   const [panelRole, setPanelRoleState] = useState<OfficeRole>("admin");
+  const [authMode, setAuthMode] = useState<"password" | "cursor" | null>(null);
 
   useEffect(() => {
     setPanelRoleState(getPanelRole());
   }, []);
+
+  useEffect(() => {
+    fetch("/api/me", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.authMode === "password" || d?.authMode === "cursor") {
+          setAuthMode(d.authMode);
+        }
+      })
+      .catch(() => undefined);
+  }, []);
+
+  async function logout() {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+    window.location.href = "/login";
+  }
 
   const refresh = useCallback(async () => {
     const ctrl = new AbortController();
@@ -369,6 +387,16 @@ export default function OfficeApp() {
 
   const kpi = office.kpi;
   const immersive = tab === "sim";
+  const selectedActiveTask =
+    selected &&
+    office.tasks.find(
+      (t) =>
+        t.assignedToId === selected.id &&
+        (t.status === "IN_PROGRESS" ||
+          (Boolean(t.startedAt) &&
+            t.progressPercent > 0 &&
+            t.progressPercent < 100))
+    );
 
   return (
     <div
@@ -414,6 +442,11 @@ export default function OfficeApp() {
           <button type="button" className="btn-ghost" onClick={() => void refresh()}>
             <RefreshCw className="h-4 w-4" /> تحديث
           </button>
+          {authMode === "password" && (
+            <button type="button" className="btn-ghost" onClick={() => void logout()}>
+              <LogOut className="h-4 w-4" /> خروج
+            </button>
+          )}
           {allowHire && (
             <button type="button" className="btn-ghost" onClick={() => setHireOpen(true)}>
               <Users className="h-4 w-4" /> تعيين
@@ -704,9 +737,10 @@ export default function OfficeApp() {
       {selected && (
         <EmployeeDrawer
           agent={selected}
+          activeTask={selectedActiveTask || null}
           onClose={() => selectEmployee(null)}
           onTaskDone={() => {
-            /* avoid full office refresh mid-chat — drawer stays stable */
+            void refresh();
           }}
         />
       )}

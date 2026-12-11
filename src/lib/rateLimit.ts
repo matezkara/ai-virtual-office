@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import type { VerifiedIdentity } from "../../cursor/identity";
+import type { OwnerIdentity } from "./auth";
 import { privateNoStore } from "./auth";
 
 type Bucket = { count: number; resetAt: number };
@@ -42,7 +42,7 @@ function clientIp(request: Request): string {
   return xf || real || "anon";
 }
 
-function actorKey(request: Request, identity?: VerifiedIdentity | null): string {
+function actorKey(request: Request, identity?: OwnerIdentity | null): string {
   if (identity?.sub) return `sub:${identity.sub}`;
   return `ip:${clientIp(request)}`;
 }
@@ -87,7 +87,7 @@ export function rateLimit(
   request: Request,
   bucket: string,
   opts: { limit: number; windowMs: number },
-  identity?: VerifiedIdentity | null
+  identity?: OwnerIdentity | null
 ): Response | null {
   const key = `${bucket}:${actorKey(request, identity)}`;
   return hit(key, opts.limit, opts.windowMs);
@@ -101,7 +101,7 @@ export function rateLimitAi(
   request: Request,
   bucket: string,
   opts: { perMinute: number; perDay: number },
-  identity: VerifiedIdentity
+  identity: OwnerIdentity
 ): Response | null {
   const actor = actorKey(request, identity);
   const minute = hit(`${bucket}:m:${actor}`, opts.perMinute, 60_000);

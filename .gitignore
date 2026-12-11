@@ -29,11 +29,14 @@ yarn-error.log*
 .env
 .env*.local
 
-# sqlite
+# sqlite (legacy)
 prisma/*.db
 prisma/*.db-journal
 *.db
 *.db-journal
+
+# local PGlite / postgres data
+.pglite/
 
 # vercel
 .vercel

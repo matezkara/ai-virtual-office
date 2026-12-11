@@ -57,6 +57,12 @@ export interface TaskDTO {
   approvalNote: string | null;
   pipelineId: string | null;
   stage: string | null;
+  /** Shared progress 0–100 across devices */
+  progressPercent: number;
+  progressLabel: string | null;
+  etaSeconds: number | null;
+  startedAt: string | null;
+  completedAt: string | null;
   createdAt: string;
   updatedAt: string;
   assignedTo?: AgentDTO | null;

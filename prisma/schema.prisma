@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -38,7 +38,7 @@ model Agent {
   level            Int        @default(1)
   /// Panel permission: admin | reception | dept
   officeRole       String     @default("dept")
-  /// Shift window JSON e.g. {"start":0,"end":8} for 24h ops (hours 0–23)
+  /// Shift window (hours 0–23)
   shiftStart       Int        @default(0)
   shiftEnd         Int        @default(24)
   tasks            Task[]     @relation("AssignedTasks")
@@ -46,19 +46,27 @@ model Agent {
 }
 
 model Task {
-  id           String   @id @default(cuid())
-  title        String
-  description  String
-  assignedToId String?
-  assignedTo   Agent?   @relation("AssignedTasks", fields: [assignedToId], references: [id])
-  createdBy    String
-  status       String   @default("PENDING")
-  deliverable  String?
-  approvalNote String?
-  pipelineId   String?
-  stage        String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id              String    @id @default(cuid())
+  title           String
+  description     String
+  assignedToId    String?
+  assignedTo      Agent?    @relation("AssignedTasks", fields: [assignedToId], references: [id])
+  createdBy       String
+  status          String    @default("PENDING")
+  deliverable     String?
+  approvalNote    String?
+  pipelineId      String?
+  stage           String?
+  /// Shared progress across devices (0–100)
+  progressPercent Int       @default(0)
+  /// Human-readable Arabic stage label
+  progressLabel   String?
+  /// Planned duration used for ETA
+  etaSeconds      Int?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 }
 
 model Message {

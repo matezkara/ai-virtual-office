@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Mic, MicOff, Phone, PhoneOff, Send, Volume2, X } from "lucide-react";
-import type { AgentDTO, MessageDTO } from "@/lib/types";
+import type { AgentDTO, MessageDTO, TaskDTO } from "@/lib/types";
 import { levelLabel } from "@/lib/schedule";
 import { loadLocalChat, mergeChat, saveLocalChat } from "@/lib/chatStore";
 import {
@@ -21,9 +21,26 @@ import TaskProgressBar, {
 
 type Props = {
   agent: AgentDTO | null;
+  /** In-progress task from shared Postgres — restores % / start / ETA on other devices */
+  activeTask?: TaskDTO | null;
   onClose: () => void;
   onTaskDone?: () => void;
 };
+
+function progressFromTask(task: TaskDTO): TaskProgressState | null {
+  if (!task.startedAt) return null;
+  const done =
+    task.status === "COMPLETED" ||
+    task.status === "AWAITING_CEO_APPROVAL" ||
+    task.progressPercent >= 100;
+  return {
+    active: !done && task.status === "IN_PROGRESS",
+    percent: Math.max(0, Math.min(100, task.progressPercent || (done ? 100 : 5))),
+    label: task.progressLabel || (done ? "اكتملت المهمة" : "جاري التنفيذ…"),
+    etaSeconds: task.etaSeconds ?? DEFAULT_TASK_ETA_SEC,
+    startedAt: new Date(task.startedAt).getTime(),
+  };
+}
 
 function systemNote(agentId: string, content: string): MessageDTO {
   return {
@@ -35,7 +52,12 @@ function systemNote(agentId: string, content: string): MessageDTO {
   };
 }
 
-export default function EmployeeDrawer({ agent, onClose, onTaskDone }: Props) {
+export default function EmployeeDrawer({
+  agent,
+  activeTask = null,
+  onClose,
+  onTaskDone,
+}: Props) {
   const [tab, setTab] = useState<"chat" | "profile">("chat");
   const [messages, setMessages] = useState<MessageDTO[]>([]);
   const [input, setInput] = useState("");
@@ -189,6 +211,13 @@ export default function EmployeeDrawer({ agent, onClose, onTaskDone }: Props) {
   useEffect(() => {
     warmVoices();
   }, []);
+
+  // Restore shared server progress when opening from another device.
+  useEffect(() => {
+    if (!activeTask || taskBusy) return;
+    const fromServer = progressFromTask(activeTask);
+    if (fromServer) setTaskProgress(fromServer);
+  }, [activeTask, taskBusy]);
 
   useEffect(() => {
     if (!agentId) return;

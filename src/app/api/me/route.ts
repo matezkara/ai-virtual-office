@@ -2,31 +2,40 @@ import { NextRequest, NextResponse } from "next/server";
 import { getIdentity } from "../../../../cursor/identity";
 import { cleanAiSecret, DEFAULT_AI_MODEL, isAiConfigured } from "@/lib/ai";
 import { privateNoStore } from "@/lib/auth";
+import { passwordAuthConfigured } from "@/lib/password";
+import { readSessionCookie, verifySessionToken } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
-/** Viewer status + AI config. Mutations need verified Cursor identity (host private sign-in). */
+/** Viewer status + AI config. Mutations need password session or Cursor identity. */
 export async function GET(request: NextRequest) {
-  const identity = await getIdentity(request);
+  const session = verifySessionToken(readSessionCookie(request));
+  const identity = session ? null : await getIdentity(request);
+  const canWrite = Boolean(session) || identity?.verified === true;
 
   const body: {
     sub: string | null;
     userId: number | null;
+    username: string | null;
+    authMode: "password" | "cursor" | null;
+    passwordAuthConfigured: boolean;
     aiConfigured: boolean;
     aiModel: string | null;
-    /** No write-token; host sign-in is enough for personal private app. */
     writeConfigured: boolean;
     canWrite: boolean;
   } = {
-    sub: null,
+    sub: session ? `password:${session.u}` : null,
     userId: null,
+    username: session?.u ?? null,
+    authMode: session ? "password" : identity?.verified ? "cursor" : null,
+    passwordAuthConfigured: passwordAuthConfigured(),
     aiConfigured: isAiConfigured(),
     aiModel: cleanAiSecret(process.env.AI_MODEL) || DEFAULT_AI_MODEL,
     writeConfigured: true,
-    canWrite: identity.verified === true,
+    canWrite,
   };
 
-  if (identity.verified) {
+  if (!session && identity?.verified) {
     body.sub = identity.sub;
     if (identity.kind === "person" && identity.userId > 0) {
       body.userId = identity.userId;
