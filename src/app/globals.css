@@ -3,17 +3,19 @@
 @tailwind utilities;
 
 :root {
-  --bg: #0b1220;
-  --bg-elev: #121a2b;
-  --panel: #162033;
-  --line: #243147;
-  --text: #e8eef7;
-  --muted: #93a4bd;
+  --bg: #0e141c;
+  --bg-elev: #151d28;
+  --panel: #182231;
+  --line: #2a384a;
+  --text: #e9eef5;
+  --muted: #93a4b8;
   --accent: #3d8bfd;
-  --accent-2: #2dd4bf;
-  --warn: #f59e0b;
+  --accent-2: #5f9e8a;
+  --warn: #c4a35a;
   --danger: #ef4444;
   --ok: #22c55e;
+  --font-display: var(--font-plex), "Segoe UI", Tahoma, sans-serif;
+  --font-body: var(--font-plex), "Segoe UI", Tahoma, sans-serif;
 }
 
 html,
@@ -23,11 +25,12 @@ body {
 
 body {
   color: var(--text);
+  font-family: var(--font-body);
   background:
-    radial-gradient(1200px 600px at 100% -10%, rgba(61, 139, 253, 0.18), transparent 55%),
-    radial-gradient(900px 500px at -10% 110%, rgba(45, 212, 191, 0.12), transparent 50%),
+    radial-gradient(1100px 560px at 88% -8%, rgba(95, 158, 138, 0.16), transparent 55%),
+    radial-gradient(900px 520px at -12% 108%, rgba(196, 163, 90, 0.1), transparent 50%),
+    radial-gradient(700px 400px at 50% 40%, rgba(61, 139, 253, 0.06), transparent 60%),
     var(--bg);
-  font-family: "Segoe UI", Tahoma, "Noto Naskh Arabic", Arial, sans-serif;
 }
 
 * {
@@ -35,12 +38,54 @@ body {
   scrollbar-color: #334155 transparent;
 }
 
+@keyframes glass-shimmer {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+@keyframes balcony-glow {
+  0%,
+  100% {
+    opacity: 0.1;
+  }
+  50% {
+    opacity: 0.22;
+  }
+}
+
+@keyframes select-ring {
+  0%,
+  100% {
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.glass-shimmer {
+  animation: glass-shimmer 4.5s ease-in-out infinite;
+}
+
+.balcony-glow {
+  animation: balcony-glow 3.8s ease-in-out infinite;
+}
+
+.select-ring {
+  animation: select-ring 2.4s ease-in-out infinite;
+}
+
 @layer components {
   .panel {
     border-radius: 1rem;
     border: 1px solid var(--line);
-    background: color-mix(in srgb, var(--panel) 90%, transparent);
-    backdrop-filter: blur(8px);
+    background: color-mix(in srgb, var(--panel) 92%, transparent);
+    backdrop-filter: blur(10px);
   }
   .btn {
     display: inline-flex;
@@ -51,14 +96,17 @@ body {
     padding: 0.5rem 0.75rem;
     font-size: 0.875rem;
     font-weight: 600;
-    transition: filter 0.15s ease, background 0.15s ease;
+    transition: filter 0.15s ease, background 0.15s ease, transform 0.15s ease;
+  }
+  .btn:active {
+    transform: translateY(1px);
   }
   .btn-primary {
-    background: var(--accent);
+    background: linear-gradient(135deg, #3d8bfd, #2f6fd4);
     color: #fff;
   }
   .btn-primary:hover {
-    filter: brightness(1.1);
+    filter: brightness(1.08);
   }
   .btn-ghost {
     border: 1px solid var(--line);
@@ -77,5 +125,8 @@ body {
     font-size: 0.75rem;
     font-weight: 500;
   }
+  .brand-title {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
 }
-

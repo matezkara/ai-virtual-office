@@ -1,9 +1,9 @@
 /**
- * Organic luxury office plan — circular pods around a C-shaped living hub,
- * inspired by a curved residential floor plan (wood floors, glass arcs).
+ * Architectural office plan — cohesive organic footprint with glass pods,
+ * reception balcony terrace, walnut floors, and a C-shaped living hub.
  */
 
-export type RoomShape = "circle" | "rect" | "hub";
+export type RoomShape = "circle" | "rect" | "hub" | "balcony";
 
 export type RoomDef = {
   code: string;
@@ -11,72 +11,80 @@ export type RoomDef = {
   x: number;
   z: number;
   shape: RoomShape;
-  /** circle / hub radius */
+  /** circle / hub / balcony radius */
   r?: number;
   /** rect size */
   w?: number;
   d?: number;
-  /** accent (walls / labels) — floors stay warm wood/tile */
+  /** accent for glass rim / label */
   color: string;
-  floor: "wood" | "tile" | "stone";
+  floor: "wood" | "tile" | "stone" | "deck";
   glassArc?: boolean;
   featured?: boolean;
 };
 
-export const FEATURED_CODES = new Set(["LEGAL", "QUALITY", "RECEPTION", "COMMS", "EXEC_HR"]);
+export const FEATURED_CODES = new Set([
+  "LEGAL",
+  "QUALITY",
+  "RECEPTION",
+  "COMMS",
+  "EXEC_HR",
+]);
 
 /**
  * Layout (top-down, +z = south):
- *  - Left balcony/terrace → reception entrance
- *  - Top-left glass circle → meeting
- *  - Top center circle → exec
- *  - Center C-hub → lounge / collaboration
- *  - Right circles → marketing, creative, legal
- *  - Bottom rects → intel, finance, quality/comms
+ *  - West: curved reception balcony / terrace
+ *  - NW glass circle: meeting
+ *  - N glass circle: exec + HR
+ *  - Center C-hub: lounge
+ *  - NE/E/SE circles: marketing, creative, legal
+ *  - S rect suites: intel, finance, quality
+ *  - SW: comms + kitchen
  */
 export const PLAN_ROOMS: RoomDef[] = [
   {
     code: "RECEPTION",
     label: "الاستقبال · الشرفة",
-    x: -10.2,
-    z: -0.4,
-    shape: "rect",
-    w: 3.4,
-    d: 5.6,
-    color: "#8b7355",
-    floor: "stone",
+    x: -10.6,
+    z: -0.2,
+    shape: "balcony",
+    r: 2.85,
+    w: 3.6,
+    d: 5.8,
+    color: "#c4a35a",
+    floor: "deck",
     featured: true,
   },
   {
     code: "MEETING",
     label: "قاعة الاجتماعات",
-    x: -5.6,
-    z: -6.4,
+    x: -5.4,
+    z: -6.5,
     shape: "circle",
-    r: 2.55,
-    color: "#6b5b4a",
+    r: 2.6,
+    color: "#5b6b78",
     floor: "wood",
     glassArc: true,
   },
   {
     code: "KITCHEN",
     label: "مطبخ المكتب",
-    x: -6.4,
-    z: -2.6,
+    x: -6.5,
+    z: -2.5,
     shape: "rect",
-    w: 3.2,
-    d: 2.6,
-    color: "#9a8b78",
+    w: 3.0,
+    d: 2.4,
+    color: "#7a8490",
     floor: "tile",
   },
   {
     code: "EXEC_HR",
     label: "الإدارة والموارد",
-    x: -0.2,
-    z: -7.0,
+    x: 0.1,
+    z: -7.1,
     shape: "circle",
-    r: 3.15,
-    color: "#7a6548",
+    r: 3.2,
+    color: "#8a6d45",
     floor: "wood",
     glassArc: true,
     featured: true,
@@ -84,43 +92,43 @@ export const PLAN_ROOMS: RoomDef[] = [
   {
     code: "LOUNGE",
     label: "الردهة المشتركة",
-    x: -0.4,
-    z: -0.2,
+    x: -0.3,
+    z: -0.15,
     shape: "hub",
-    r: 4.35,
-    color: "#a89070",
+    r: 4.45,
+    color: "#9a8060",
     floor: "wood",
   },
   {
     code: "MARKETING",
     label: "التسويق",
-    x: 6.6,
-    z: -5.2,
+    x: 6.8,
+    z: -5.3,
     shape: "circle",
-    r: 2.65,
-    color: "#8c6240",
+    r: 2.7,
+    color: "#a06a3c",
     floor: "wood",
     glassArc: true,
   },
   {
     code: "CREATIVE",
     label: "التصميم والمونتاج",
-    x: 7.4,
-    z: 0.6,
+    x: 7.6,
+    z: 0.55,
     shape: "circle",
-    r: 2.55,
-    color: "#7d5a6d",
+    r: 2.6,
+    color: "#6d5a7a",
     floor: "wood",
     glassArc: true,
   },
   {
     code: "LEGAL",
     label: "الشؤون القانونية",
-    x: 6.2,
-    z: 5.6,
+    x: 6.3,
+    z: 5.7,
     shape: "circle",
-    r: 2.45,
-    color: "#4d6b5c",
+    r: 2.5,
+    color: "#3d6b5c",
     floor: "wood",
     glassArc: true,
     featured: true,
@@ -128,74 +136,73 @@ export const PLAN_ROOMS: RoomDef[] = [
   {
     code: "INTEL",
     label: "التحليل والمعلومات",
-    x: -6.8,
-    z: 5.4,
+    x: -6.9,
+    z: 5.5,
     shape: "rect",
-    w: 4.6,
-    d: 3.6,
-    color: "#5a6b52",
+    w: 4.7,
+    d: 3.5,
+    color: "#4f6456",
     floor: "wood",
   },
   {
     code: "FINANCE",
-    label: "الحسابات",
-    x: -1.6,
-    z: 6.2,
+    label: "الحسابات والمتابعة",
+    x: -1.5,
+    z: 6.35,
     shape: "rect",
-    w: 4.0,
-    d: 3.2,
-    color: "#8a7340",
+    w: 4.1,
+    d: 3.15,
+    color: "#7a6840",
     floor: "wood",
   },
   {
     code: "QUALITY",
     label: "الجودة",
-    x: 2.8,
-    z: 6.4,
+    x: 2.95,
+    z: 6.5,
     shape: "rect",
-    w: 3.4,
+    w: 3.5,
     d: 3.0,
-    color: "#9a6b3a",
+    color: "#8a5c32",
     floor: "wood",
     featured: true,
   },
   {
     code: "COMMS",
     label: "العلاقات والتواصل",
-    x: -7.2,
-    z: 1.8,
+    x: -7.35,
+    z: 1.85,
     shape: "rect",
-    w: 3.4,
-    d: 2.8,
-    color: "#4a6d7c",
+    w: 3.35,
+    d: 2.75,
+    color: "#3f6578",
     floor: "wood",
     featured: true,
   },
   {
     code: "BATH",
     label: "خدمات",
-    x: 3.6,
-    z: 2.8,
+    x: 3.7,
+    z: 2.85,
     shape: "rect",
     w: 2.0,
-    d: 1.8,
-    color: "#9aa0a6",
+    d: 1.75,
+    color: "#6e7680",
     floor: "tile",
   },
 ];
 
-/** Soft outer envelope (not a hard rectangle building). */
+/** Soft organic outer envelope. */
 export const BUILDING = {
-  cx: 0,
-  cz: 0,
-  rx: 12.4,
-  rz: 10.6,
+  cx: 0.1,
+  cz: 0.05,
+  rx: 12.6,
+  rz: 10.7,
 };
 
 export type Vec2 = { x: number; z: number };
 
-/** Hub center used for pathfinding through the living lounge. */
-export const HUB: Vec2 = { x: -0.4, z: -0.2 };
+export const HUB: Vec2 = { x: -0.3, z: -0.15 };
 
 function ring(cx: number, cz: number, r: number, count: number, start = -Math.PI / 2): Vec2[] {
   const out: Vec2[] = [];
@@ -206,60 +213,50 @@ function ring(cx: number, cz: number, r: number, count: number, start = -Math.PI
   return out;
 }
 
-/** Desk slots keyed by agent name — inside organic rooms. */
 export const PLAN_DESKS: Record<string, Vec2> = {
-  // Reception terrace
-  دانة: { x: -10.4, z: -1.6 },
-  باسم: { x: -10.2, z: -0.2 },
-  ريم: { x: -10.4, z: 1.2 },
-  // Exec circle
-  كريم: { x: -1.1, z: -7.6 },
-  ليلى: { x: 0.7, z: -7.8 },
-  نور: { x: -0.2, z: -6.0 },
-  // Marketing circle
-  طارق: { x: 5.8, z: -5.8 },
-  منى: { x: 7.4, z: -5.8 },
-  سارة: { x: 6.6, z: -4.3 },
-  // Comms
-  لينا: { x: -7.8, z: 1.4 },
-  ماجد: { x: -6.6, z: 2.2 },
-  // Legal circle
-  ياسر: { x: 5.5, z: 5.2 },
-  هند: { x: 7.0, z: 6.2 },
-  // Intel
-  "د.زياد": { x: -7.8, z: 4.8 },
-  رنا: { x: -6.6, z: 5.0 },
-  فهد: { x: -5.4, z: 5.8 },
-  // Creative circle
-  آدم: { x: 6.6, z: -0.2 },
-  مريم: { x: 8.2, z: 0.4 },
-  عمر: { x: 7.2, z: 1.6 },
-  // Quality
-  سلمى: { x: 2.2, z: 5.8 },
-  زياد: { x: 3.4, z: 6.8 },
-  // Finance
-  هشام: { x: -2.6, z: 5.6 },
-  سامي: { x: -1.4, z: 6.6 },
-  ندى: { x: -0.2, z: 5.8 },
+  دانة: { x: -10.8, z: -1.55 },
+  باسم: { x: -10.55, z: -0.1 },
+  ريم: { x: -10.8, z: 1.35 },
+  كريم: { x: -1.0, z: -7.75 },
+  ليلى: { x: 0.85, z: -7.9 },
+  نور: { x: 0.05, z: -6.05 },
+  طارق: { x: 6.0, z: -5.95 },
+  منى: { x: 7.65, z: -5.95 },
+  سارة: { x: 6.85, z: -4.35 },
+  لينا: { x: -8.0, z: 1.45 },
+  ماجد: { x: -6.75, z: 2.25 },
+  ياسر: { x: 5.55, z: 5.25 },
+  هند: { x: 7.1, z: 6.3 },
+  "د.زياد": { x: -7.95, z: 4.9 },
+  رنا: { x: -6.7, z: 5.1 },
+  فهد: { x: -5.45, z: 5.95 },
+  آدم: { x: 6.8, z: -0.25 },
+  مريم: { x: 8.4, z: 0.45 },
+  عمر: { x: 7.4, z: 1.65 },
+  سلمى: { x: 2.35, z: 5.9 },
+  زياد: { x: 3.55, z: 6.9 },
+  هشام: { x: -2.55, z: 5.7 },
+  سامي: { x: -1.35, z: 6.75 },
+  ندى: { x: -0.15, z: 5.9 },
 };
 
 export const PLAN_LOUNGE: Vec2[] = [
-  { x: -1.6, z: -0.8 },
-  { x: 0.8, z: -1.0 },
-  { x: -1.2, z: 1.0 },
-  { x: 1.0, z: 0.8 },
-  { x: -0.4, z: -1.8 },
+  { x: -1.55, z: -0.85 },
+  { x: 0.9, z: -1.05 },
+  { x: -1.15, z: 1.05 },
+  { x: 1.05, z: 0.85 },
+  { x: -0.3, z: -1.85 },
 ];
 
 export const PLAN_IDLE: Vec2[] = [
-  { x: -10.0, z: -2.4 },
-  { x: -9.2, z: 2.2 },
-  { x: 2.8, z: -0.4 },
+  { x: -10.3, z: -2.55 },
+  { x: -9.4, z: 2.35 },
+  { x: 2.9, z: -0.35 },
 ];
 
-export const PLAN_MEETING_SEATS: Vec2[] = ring(-5.6, -6.4, 1.35, 10);
+export const PLAN_MEETING_SEATS: Vec2[] = ring(-5.4, -6.5, 1.4, 10);
 
-export const PLAN_RECEPTION_SPOT: Vec2 = { x: -10.2, z: -2.8 };
+export const PLAN_RECEPTION_SPOT: Vec2 = { x: -10.6, z: -2.85 };
 
 export const CORRIDOR_X = HUB.x;
 

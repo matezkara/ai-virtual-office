@@ -35,7 +35,7 @@ import ReceptionQueue from "./ReceptionQueue";
 type Tab = "panel" | "sim" | "org" | "reception";
 
 export default function OfficeApp() {
-  const [tab, setTab] = useState<Tab>("panel");
+  const [tab, setTab] = useState<Tab>("sim");
   const [office, setOffice] = useState<OfficeState | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -307,15 +307,32 @@ export default function OfficeApp() {
   }
 
   const kpi = office.kpi;
+  const immersive = tab === "sim";
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-[1600px] flex-col gap-3 p-3 md:p-4">
-      <header className="panel flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+    <div
+      className={`mx-auto flex min-h-screen max-w-[1600px] flex-col gap-3 p-3 md:p-4 ${
+        immersive ? "gap-2" : ""
+      }`}
+    >
+      <header
+        className={`panel flex flex-wrap items-center justify-between gap-3 px-4 ${
+          immersive ? "py-2.5" : "py-3"
+        }`}
+      >
         <div>
-          <h1 className="text-xl font-black tracking-tight md:text-2xl">المكتب الافتراضي الذكي</h1>
-          <p className="text-xs text-[var(--muted)]">
-            افتح الموقع → شغّل دورة عمل أو كلّف موظفاً → شاهد التنفيذ والمخرجات في القائمة والمحاكي
-          </p>
+          <h1
+            className={`brand-title font-black ${
+              immersive ? "text-xl md:text-2xl" : "text-2xl md:text-3xl"
+            }`}
+          >
+            المكتب الافتراضي الذكي
+          </h1>
+          {!immersive && (
+            <p className="mt-0.5 text-xs text-[var(--muted)]">
+              مخطط معماري حي · زجاج وخشب · نفّذ المهام وشاهد الموظفين يتحركون
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-1.5 text-xs text-[var(--muted)]">
@@ -370,10 +387,12 @@ export default function OfficeApp() {
         </div>
       </header>
 
-      <div className="rounded-xl border border-teal-500/30 bg-teal-500/10 px-3 py-2 text-xs text-teal-50/95">
-        لا حاجة لأي رمز أو سر إضافي للردود أو التنفيذ — اضغط «تشغيل دورة عمل متكاملة» أو اختر موظفاً وكلّفه.
-        تليجرام اختياري لاحقاً.
-      </div>
+      {!immersive && (
+        <div className="rounded-xl border border-teal-500/30 bg-teal-500/10 px-3 py-2 text-xs text-teal-50/95">
+          لا حاجة لأي رمز أو سر إضافي للردود أو التنفيذ — اضغط «تشغيل دورة عمل متكاملة» أو اختر موظفاً وكلّفه.
+          تليجرام اختياري لاحقاً.
+        </div>
+      )}
 
       {(actionError || workNote) && (
         <p className="rounded-xl border border-[var(--line)] bg-black/20 px-3 py-2 text-xs text-amber-200/90">
@@ -381,23 +400,34 @@ export default function OfficeApp() {
         </p>
       )}
 
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-4 lg:grid-cols-8">
-        {[
-          ["نشطون", kpi.active],
-          ["مشغولون", kpi.busy],
-          ["مهام", kpi.tasksOpen],
-          ["بانتظار CEO", kpi.awaitingCeo],
-          ["تعيينات", kpi.pending],
-          ["رؤساء", kpi.heads],
-          ["استقبال", kpi.receptionOpen ?? 0],
-          ["KPI إنجاز", `${kpi.completionRate}%`],
-        ].map(([label, val]) => (
-          <div key={label as string} className="panel px-3 py-2">
-            <div className="text-[11px] text-[var(--muted)]">{label}</div>
-            <div className="text-xl font-bold">{val}</div>
-          </div>
-        ))}
-      </div>
+      {/* KPI cards only outside simulator — immersion first on sim */}
+      {!immersive && (
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-4 lg:grid-cols-8">
+          {[
+            ["نشطون", kpi.active],
+            ["مشغولون", kpi.busy],
+            ["مهام", kpi.tasksOpen],
+            ["بانتظار CEO", kpi.awaitingCeo],
+            ["تعيينات", kpi.pending],
+            ["رؤساء", kpi.heads],
+            ["استقبال", kpi.receptionOpen ?? 0],
+            ["KPI إنجاز", `${kpi.completionRate}%`],
+          ].map(([label, val]) => (
+            <div key={label as string} className="panel px-3 py-2">
+              <div className="text-[11px] text-[var(--muted)]">{label}</div>
+              <div className="text-xl font-bold">{val}</div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {immersive && (
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--muted)]">
+          <span className="rounded-lg bg-white/5 px-2 py-1">{kpi.active} متواجد</span>
+          <span className="rounded-lg bg-white/5 px-2 py-1">{kpi.tasksOpen} مهام</span>
+          <span className="rounded-lg bg-white/5 px-2 py-1">{kpi.awaitingCeo} بانتظارك</span>
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-2">
         {(
@@ -428,8 +458,16 @@ export default function OfficeApp() {
         )}
       </div>
 
-      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[1fr_320px]">
-        <section className="panel min-h-[480px] overflow-hidden p-2">
+      <div
+        className={`grid min-h-0 flex-1 gap-3 ${
+          immersive ? "lg:grid-cols-[1fr_260px]" : "lg:grid-cols-[1fr_320px]"
+        }`}
+      >
+        <section
+          className={`panel overflow-hidden p-1.5 ${
+            immersive ? "min-h-[620px] md:min-h-[720px]" : "min-h-[480px] p-2"
+          }`}
+        >
           {tab === "panel" && (
             <FloorPlan
               departments={office.departments}
@@ -469,7 +507,7 @@ export default function OfficeApp() {
           )}
         </section>
 
-        <aside className="flex flex-col gap-3">
+        <aside className={`flex flex-col gap-3 ${immersive ? "max-h-[720px]" : ""}`}>
           <div className="panel p-3">
             <h2 className="mb-2 flex items-center gap-2 text-sm font-bold">
               <CheckCircle2 className="h-4 w-4 text-amber-300" /> صندوق موافقات المدير
