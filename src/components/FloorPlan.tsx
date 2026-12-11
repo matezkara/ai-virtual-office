@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo } from "react";
-import type { AgentDTO, DepartmentDTO } from "@/lib/types";
+import type { AgentDTO, DepartmentDTO, TaskDTO } from "@/lib/types";
 import { Crown } from "lucide-react";
+import { currentTaskFor } from "@/lib/staffView";
 import ArchitecturalFloor, { toSvg } from "./office2d/ArchitecturalFloor";
 import AvatarFigure from "./office2d/AvatarFigure";
 import { FEATURED_CODES, wallLiftFor } from "./office2d/planGeometry";
@@ -11,11 +12,18 @@ import { deskFor } from "./office2d/layout";
 type Props = {
   departments: DepartmentDTO[];
   agents: AgentDTO[];
+  tasks?: TaskDTO[];
   selectedId: string | null;
   onSelect: (id: string) => void;
 };
 
-export default function FloorPlan({ departments, agents, selectedId, onSelect }: Props) {
+export default function FloorPlan({
+  departments,
+  agents,
+  tasks = [],
+  selectedId,
+  onSelect,
+}: Props) {
   const featured = useMemo(
     () =>
       departments.filter((d) => FEATURED_CODES.has(d.code)).sort((a, b) =>
@@ -78,8 +86,9 @@ export default function FloorPlan({ departments, agents, selectedId, onSelect }:
                   name={a.name}
                   deptColor={a.department?.color || undefined}
                   role={a.role}
+                  taskLabel={currentTaskFor(a.id, tasks)?.title || null}
                 />
-                <title>{`${a.name} · ${a.role} · ${a.department?.name || ""}`}</title>
+                <title>{`${a.name} · ${a.role} · ${currentTaskFor(a.id, tasks)?.title || "بدون مهمة"}`}</title>
               </g>
             );
           })}

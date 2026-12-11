@@ -5,6 +5,7 @@ import type { AgentDTO, TaskDTO } from "@/lib/types";
 import AvatarFigure from "./AvatarFigure";
 import ArchitecturalFloor, { toSvg } from "./ArchitecturalFloor";
 import { wallLiftFor } from "./planGeometry";
+import { currentTaskFor } from "@/lib/staffView";
 import {
   MEETING_SEATS,
   RECEPTION,
@@ -206,8 +207,9 @@ export default function Office2DView({
                 name={a.name}
                 deptColor={a.department?.color || undefined}
                 role={a.role}
+                taskLabel={currentTaskFor(a.id, tasks)?.title || null}
               />
-              <title>{`${a.name} · ${a.role} · ${phase} · ${a.department?.name || ""}`}</title>
+              <title>{`${a.name} · ${a.role} · ${currentTaskFor(a.id, tasks)?.title || phase}`}</title>
             </g>
           );
         })}
