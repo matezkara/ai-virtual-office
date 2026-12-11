@@ -167,17 +167,17 @@ export default function Office2DView({
   const hour = new Date(nowMs).getHours();
 
   return (
-    <div className="relative h-full min-h-[420px] w-full overflow-hidden rounded-2xl border border-[var(--line)]">
+    <div className="relative h-full min-h-[560px] w-full overflow-hidden rounded-2xl border border-white/10 shadow-[0_20px_60px_rgba(0,0,0,0.35)]">
       {liveActive && (
         <div className="absolute inset-x-0 top-0 z-10 bg-blue-600/90 px-3 py-1.5 text-center text-sm font-bold text-white">
           اجتماع مباشر — المختصون في غرفة الاجتماعات
         </div>
       )}
-      <div className="absolute left-2 top-2 z-10 rounded bg-white/80 px-2 py-1 text-[10px] text-slate-700 shadow">
-        تشغيل 24 ساعة · الساعة {String(hour).padStart(2, "0")}:00
+      <div className="absolute left-2 top-2 z-10 rounded-lg bg-[#1a2330]/75 px-2.5 py-1 text-[10px] text-[#e9eef5] shadow backdrop-blur">
+        داخل المكتب · {String(hour).padStart(2, "0")}:00
       </div>
 
-      <ArchitecturalFloor showLegend className="bg-[#ebe2d2]">
+      <ArchitecturalFloor showLegend className="bg-[#7f8c98]">
         {agents.map((a) => {
           const pos = positions.current[a.id] || deskFor(a.name);
           const { x, y } = toSvg(pos);
@@ -206,6 +206,7 @@ export default function Office2DView({
                 selected={selected}
                 name={a.name}
                 deptColor={a.department?.color || undefined}
+                role={a.role}
               />
               <title>{`${a.name} · ${a.role} · ${phase} · ${a.department?.name || ""}`}</title>
             </g>
