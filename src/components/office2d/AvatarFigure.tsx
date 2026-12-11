@@ -161,19 +161,19 @@ export default function AvatarFigure({
         <g>
           <path
             d="M -22 18 L 22 16 L 20 30 L -20 32 Z"
-            fill="#6b5340"
-            stroke="#3d3228"
+            fill="#d2b48c"
+            stroke="#8a6a48"
             strokeWidth={1.1}
           />
-          <path d="M -20 32 L 20 30 L 20 38 L -20 40 Z" fill="#4a3a2c" />
-          <rect x={-10} y={4} width={20} height={13} rx={1.5} fill="#0f172a" stroke="#7eb8d4" strokeWidth={1.2} />
+          <path d="M -20 32 L 20 30 L 20 38 L -20 40 Z" fill="#a08060" />
+          <rect x={-10} y={4} width={20} height={13} rx={1.5} fill="#0f172a" stroke="#5ec8e8" strokeWidth={1.2} />
           <rect
             x={-8}
             y={6}
             width={16}
             height={8}
-            fill={working ? "#7eb8d4" : "#94a3b8"}
-            opacity={working ? 0.5 : 0.28}
+            fill={working ? "#3db8d8" : "#94a3b8"}
+            opacity={working ? 0.55 : 0.28}
           />
           <rect x={-3} y={17} width={6} height={3} fill="#334155" />
         </g>

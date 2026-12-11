@@ -174,7 +174,7 @@ export default function Office2DView({
         داخل المكتب · {String(hour).padStart(2, "0")}:00
       </div>
 
-      <ArchitecturalFloor showLegend className="bg-[#7f8c98]">
+      <ArchitecturalFloor showLegend className="bg-[#9aa8b4]">
         {agents.map((a) => {
           const pos = positions.current[a.id] || deskFor(a.name);
           const { x, y } = toSvg(pos);

@@ -1,6 +1,6 @@
 /**
- * Immersive practical campus — Matez architectural grid.
- * Connected suites around a central corridor, neat desk rows.
+ * Modern open-plan campus (Matez refs: futuristic open / isometric desks / glass pods).
+ * Soft zones + desk banks; wide walkways — not floating brown boxes.
  */
 
 export type RoomShape = "suite" | "oval" | "hub" | "balcony" | "utility";
@@ -30,193 +30,189 @@ export const FEATURED_CODES = new Set([
 ]);
 
 /**
- * Building grid (world units):
- *   [======== الاستقبال ========]
- *   [اجتماع] [مطبخ] [ردهة] [خدمات]
- *   —— ممر مركزي ——
- *   [إدارة] [تسويق] [علاقات] [قانون]
- *   [تحليل] [تصميم] [جودة] [حسابات]
+ * Open floor zones around a wide central walkway.
+ * Low glass / planter dividers (wallH ~4) keep immersion without box walls.
  */
 export const PLAN_ROOMS: RoomDef[] = [
   {
     code: "RECEPTION",
     label: "الاستقبال",
     x: 0,
-    z: -16.2,
+    z: -15.8,
     shape: "suite",
-    w: 16,
-    d: 6.2,
+    w: 15,
+    d: 5.8,
     color: "#c4a35a",
     floor: "deck",
     glass: true,
     featured: true,
-    wallH: 10,
+    wallH: 4,
   },
   {
     code: "MEETING",
     label: "قاعة الاجتماعات",
-    x: -15.2,
-    z: -8.6,
+    x: -14.8,
+    z: -8.4,
     shape: "oval",
-    r: 3.8,
-    color: "#5b6b78",
+    r: 3.6,
+    color: "#7a9a8a",
     floor: "wood",
     glass: true,
-    wallH: 10,
+    wallH: 5,
   },
   {
     code: "KITCHEN",
     label: "مطبخ",
-    x: -6.6,
-    z: -8.8,
+    x: -6.4,
+    z: -8.6,
     shape: "utility",
-    w: 5.0,
-    d: 4.2,
-    color: "#7a8490",
+    w: 4.8,
+    d: 4.0,
+    color: "#8a949e",
     floor: "tile",
-    wallH: 8,
+    wallH: 3,
   },
   {
     code: "LOUNGE",
     label: "الردهة",
-    x: 2.4,
-    z: -8.6,
+    x: 2.2,
+    z: -8.4,
     shape: "hub",
-    w: 10.2,
-    d: 5.0,
-    color: "#9a8060",
+    w: 9.8,
+    d: 4.8,
+    color: "#8a9a7a",
     floor: "wood",
-    wallH: 8,
+    wallH: 3,
   },
   {
     code: "BATH",
     label: "خدمات",
-    x: 11.8,
-    z: -8.8,
+    x: 11.4,
+    z: -8.6,
     shape: "utility",
-    w: 4.0,
-    d: 3.8,
-    color: "#6e7680",
+    w: 3.8,
+    d: 3.6,
+    color: "#7a8490",
     floor: "tile",
-    wallH: 8,
+    wallH: 3,
   },
   {
     code: "EXEC_HR",
     label: "الإدارة والموارد البشرية",
-    x: -15.6,
-    z: 0.8,
+    x: -15.2,
+    z: 0.6,
     shape: "suite",
-    w: 11.2,
-    d: 9.2,
-    color: "#8a6d45",
-    floor: "wood",
+    w: 10.8,
+    d: 8.8,
+    color: "#6a8aaa",
+    floor: "stone",
     glass: true,
     featured: true,
-    wallH: 10,
+    wallH: 4,
   },
   {
     code: "MARKETING",
     label: "التسويق",
-    x: -3.2,
-    z: 0.8,
+    x: -3.0,
+    z: 0.6,
     shape: "suite",
-    w: 10.6,
-    d: 9.2,
-    color: "#a06a3c",
-    floor: "wood",
+    w: 10.2,
+    d: 8.8,
+    color: "#c48a5a",
+    floor: "stone",
     glass: true,
-    wallH: 10,
+    wallH: 4,
   },
   {
     code: "COMMS",
     label: "العلاقات والتواصل",
-    x: 8.6,
-    z: 0.8,
+    x: 8.4,
+    z: 0.6,
     shape: "suite",
-    w: 9.6,
-    d: 9.2,
-    color: "#3f6578",
-    floor: "wood",
+    w: 9.2,
+    d: 8.8,
+    color: "#5a8aaa",
+    floor: "stone",
     glass: true,
     featured: true,
-    wallH: 10,
+    wallH: 4,
   },
   {
     code: "LEGAL",
     label: "الشؤون القانونية",
-    x: 19.8,
-    z: 0.8,
+    x: 19.2,
+    z: 0.6,
     shape: "suite",
-    w: 10.0,
-    d: 9.2,
-    color: "#3d6b5c",
-    floor: "wood",
+    w: 9.6,
+    d: 8.8,
+    color: "#4a8a7a",
+    floor: "stone",
     glass: true,
     featured: true,
-    wallH: 10,
+    wallH: 4,
   },
   {
     code: "INTEL",
     label: "التحليل والمعلومات",
-    x: -15.6,
-    z: 12.6,
+    x: -15.2,
+    z: 12.2,
     shape: "suite",
-    w: 11.2,
-    d: 8.8,
-    color: "#4f6456",
-    floor: "wood",
-    wallH: 10,
+    w: 10.8,
+    d: 8.4,
+    color: "#4a7a6a",
+    floor: "stone",
+    wallH: 4,
   },
   {
     code: "CREATIVE",
     label: "التصميم والمونتاج",
-    x: -3.2,
-    z: 12.6,
+    x: -3.0,
+    z: 12.2,
     shape: "suite",
-    w: 10.6,
-    d: 8.8,
-    color: "#6d5a7a",
-    floor: "wood",
+    w: 10.2,
+    d: 8.4,
+    color: "#7a6a9a",
+    floor: "stone",
     glass: true,
-    wallH: 10,
+    wallH: 4,
   },
   {
     code: "QUALITY",
     label: "الجودة",
-    x: 8.6,
-    z: 12.6,
+    x: 8.4,
+    z: 12.2,
     shape: "suite",
-    w: 9.6,
-    d: 8.8,
-    color: "#8a5c32",
-    floor: "wood",
+    w: 9.2,
+    d: 8.4,
+    color: "#a07a4a",
+    floor: "stone",
     featured: true,
-    wallH: 10,
+    wallH: 4,
   },
   {
     code: "FINANCE",
     label: "الحسابات والمتابعة",
-    x: 19.8,
-    z: 12.6,
+    x: 19.2,
+    z: 12.2,
     shape: "suite",
-    w: 10.0,
-    d: 8.8,
-    color: "#7a6840",
-    floor: "wood",
-    wallH: 10,
+    w: 9.6,
+    d: 8.4,
+    color: "#8a7a4a",
+    floor: "stone",
+    wallH: 4,
   },
 ];
 
 export const BUILDING = {
   cx: 2.0,
-  cz: -0.6,
-  rx: 28.5,
-  rz: 23.2,
+  cz: -0.4,
+  rx: 28.0,
+  rz: 22.5,
 };
 
 export type Vec2 = { x: number; z: number };
 
-export const HUB: Vec2 = { x: 2.4, z: -8.6 };
+export const HUB: Vec2 = { x: 2.2, z: -8.4 };
 
 function ring(cx: number, cz: number, r: number, count: number, start = -Math.PI / 2): Vec2[] {
   const out: Vec2[] = [];
@@ -227,96 +223,77 @@ function ring(cx: number, cz: number, r: number, count: number, start = -Math.PI
   return out;
 }
 
-/**
- * Neat desk rows — people sit facing their monitor (desk slightly "north" of seat).
- * Spaced ~3.2u apart so rooms don't look packed.
- */
+/** Staggered desk stations inside open zones */
 export const PLAN_DESKS: Record<string, Vec2> = {
-  // Reception
-  دانة: { x: -4.5, z: -16.8 },
-  باسم: { x: 0.0, z: -15.2 },
-  ريم: { x: 4.5, z: -16.8 },
-  // EXEC_HR — staggered neat stations
-  كريم: { x: -19.0, z: -2.0 },
-  ليلى: { x: -15.6, z: -0.6 },
-  نور: { x: -12.2, z: -2.0 },
-  // MARKETING
-  طارق: { x: -6.6, z: -2.0 },
-  منى: { x: -3.2, z: -0.6 },
-  سارة: { x: 0.2, z: -2.0 },
-  // COMMS
-  لينا: { x: 5.8, z: -2.0 },
-  ماجد: { x: 10.6, z: -0.6 },
-  // LEGAL
-  ياسر: { x: 17.2, z: -2.0 },
-  هند: { x: 21.8, z: -0.6 },
-  // INTEL
-  "د.زياد": { x: -19.0, z: 9.8 },
-  رنا: { x: -15.6, z: 11.2 },
-  فهد: { x: -12.2, z: 9.8 },
-  // CREATIVE
-  آدم: { x: -6.6, z: 9.8 },
-  مريم: { x: -3.2, z: 11.2 },
-  عمر: { x: 0.2, z: 9.8 },
-  // QUALITY
-  سلمى: { x: 5.8, z: 9.8 },
-  زياد: { x: 10.6, z: 11.2 },
-  // FINANCE
-  هشام: { x: 17.0, z: 9.8 },
-  سامي: { x: 19.8, z: 11.2 },
-  ندى: { x: 22.6, z: 9.8 },
+  دانة: { x: -4.2, z: -16.4 },
+  باسم: { x: 0.0, z: -15.0 },
+  ريم: { x: 4.2, z: -16.4 },
+  كريم: { x: -18.6, z: -1.8 },
+  ليلى: { x: -15.2, z: -0.4 },
+  نور: { x: -11.8, z: -1.8 },
+  طارق: { x: -6.4, z: -1.8 },
+  منى: { x: -3.0, z: -0.4 },
+  سارة: { x: 0.4, z: -1.8 },
+  لينا: { x: 5.6, z: -1.8 },
+  ماجد: { x: 10.2, z: -0.4 },
+  ياسر: { x: 16.8, z: -1.8 },
+  هند: { x: 21.2, z: -0.4 },
+  "د.زياد": { x: -18.6, z: 9.6 },
+  رنا: { x: -15.2, z: 11.0 },
+  فهد: { x: -11.8, z: 9.6 },
+  آدم: { x: -6.4, z: 9.6 },
+  مريم: { x: -3.0, z: 11.0 },
+  عمر: { x: 0.4, z: 9.6 },
+  سلمى: { x: 5.6, z: 9.6 },
+  زياد: { x: 10.2, z: 11.0 },
+  هشام: { x: 16.6, z: 9.6 },
+  سامي: { x: 19.2, z: 11.0 },
+  ندى: { x: 21.8, z: 9.6 },
 };
 
 export const PLAN_LOUNGE: Vec2[] = [
-  { x: -1.0, z: -9.4 },
-  { x: 2.4, z: -7.6 },
-  { x: 5.6, z: -9.4 },
-  { x: 1.0, z: -10.0 },
-  { x: 4.0, z: -7.2 },
+  { x: -0.8, z: -9.2 },
+  { x: 2.2, z: -7.4 },
+  { x: 5.2, z: -9.2 },
+  { x: 1.0, z: -9.8 },
+  { x: 3.8, z: -7.0 },
 ];
 
 export const PLAN_IDLE: Vec2[] = [
-  { x: -7.5, z: -12.8 },
-  { x: 7.5, z: -12.8 },
-  { x: 2.4, z: 5.4 },
+  { x: -7.0, z: -12.4 },
+  { x: 7.0, z: -12.4 },
+  { x: 2.2, z: 5.2 },
 ];
 
-export const PLAN_MEETING_SEATS: Vec2[] = ring(-15.2, -8.6, 2.2, 10);
+export const PLAN_MEETING_SEATS: Vec2[] = ring(-14.8, -8.4, 2.1, 10);
 
-export const PLAN_RECEPTION_SPOT: Vec2 = { x: 0, z: -18.6 };
+export const PLAN_RECEPTION_SPOT: Vec2 = { x: 0, z: -18.0 };
 
 export const CORRIDOR_X = HUB.x;
-
-/** Central walking spine between north & south office rows */
-export const CORRIDOR_Z = 5.6;
+export const CORRIDOR_Z = 5.4;
 
 export function buildCorridorPath(from: Vec2, to: Vec2): Vec2[] {
   const path: Vec2[] = [{ ...from }];
   if (Math.abs(from.x - to.x) < 0.3 && Math.abs(from.z - to.z) < 0.3) return path;
-
   const midZ = CORRIDOR_Z;
-  if (Math.abs(from.z - midZ) > 1.4) {
-    path.push({ x: from.x, z: midZ });
-  }
-  if (Math.abs(from.x - to.x) > 1.0) {
-    path.push({ x: to.x, z: midZ });
-  }
+  if (Math.abs(from.z - midZ) > 1.4) path.push({ x: from.x, z: midZ });
+  if (Math.abs(from.x - to.x) > 1.0) path.push({ x: to.x, z: midZ });
   path.push({ ...to });
   return path;
 }
 
 export function wallLiftFor(pos: Vec2): number {
-  let best = 10;
+  let best = 4;
   let bestDist = Infinity;
   for (const r of PLAN_ROOMS) {
     const hw = (r.w || (r.r || 2) * 2) / 2;
     const hd = (r.d || (r.r || 2) * 2) / 2;
     const inside =
-      Math.abs(pos.x - r.x) <= hw + 0.4 && Math.abs(pos.z - r.z) <= hd + 0.4;
+      Math.abs(pos.x - r.x) <= hw + 0.5 && Math.abs(pos.z - r.z) <= hd + 0.5;
     const d = Math.hypot(pos.x - r.x, pos.z - r.z);
     if (inside && d < bestDist) {
       bestDist = d;
-      best = r.wallH || 10;
+      best = r.wallH || 4;
     }
   }
   return best;

@@ -47,7 +47,7 @@ export default function FloorPlan({ departments, agents, selectedId, onSelect }:
         })}
       </div>
 
-      <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl border border-[var(--line)] bg-[#8f9ba6]">
+      <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl border border-[var(--line)] bg-[#9aa8b4]">
         <ArchitecturalFloor showLegend>
           {agents.map((a) => {
             const pos = deskFor(a.name);
