@@ -20,7 +20,14 @@ export const ROOMS: Record<
 > = Object.fromEntries(
   PLAN_ROOMS.map((r) => [
     r.code,
-    { label: r.label, x: r.x, z: r.z, w: r.w, d: r.d, color: r.color },
+    {
+      label: r.label,
+      x: r.x,
+      z: r.z,
+      w: r.w ?? (r.r ? r.r * 2 : 3),
+      d: r.d ?? (r.r ? r.r * 2 : 3),
+      color: r.color,
+    },
   ])
 );
 

@@ -1,25 +1,35 @@
+const FEMALE_NAMES = [
+  "ليلى",
+  "نور",
+  "منى",
+  "سارة",
+  "رنا",
+  "مريم",
+  "ندى",
+  "سلمى",
+  "لينا",
+  "حنان",
+  "آية",
+  "ريم",
+  "دانة",
+  "جواهر",
+  "هند",
+];
+
 export function isFemale(gender: string | null | undefined, name?: string): boolean {
   if (gender === "female") return true;
   if (gender === "male") return false;
-  const femaleNames = ["ليلى", "نور", "منى", "سارة", "رنا", "مريم", "ندى"];
-  return !!name && femaleNames.some((n) => name.includes(n));
+  return !!name && FEMALE_NAMES.some((n) => name.includes(n));
 }
 
-export function speakArabic(text: string, gender: string | null | undefined, name?: string) {
-  if (typeof window === "undefined" || !window.speechSynthesis) return;
-  window.speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = "ar-SA";
-  const female = isFemale(gender, name);
-  u.pitch = female ? 1.15 : 0.9;
-  u.rate = 1;
-  const voices = window.speechSynthesis.getVoices();
-  const ar = voices.filter((v) => v.lang.toLowerCase().startsWith("ar"));
-  const prefer = ar.find((v) =>
-    female
-      ? /female|woman|حنان|نورا|salma|laila/i.test(v.name)
-      : /male|man|maged|naayf|tarik/i.test(v.name)
-  );
-  u.voice = prefer || ar[0] || null;
-  window.speechSynthesis.speak(u);
+/** Lazy wrapper — avoids circular import with voice.ts at module init. */
+export function speakArabic(
+  text: string,
+  gender: string | null | undefined,
+  name?: string,
+  agentId?: string
+) {
+  void import("./voice").then(({ speakAsAgent }) => {
+    speakAsAgent(text, { gender, name, agentId: agentId || name || "agent" });
+  });
 }

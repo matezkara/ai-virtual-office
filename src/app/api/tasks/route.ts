@@ -1,23 +1,37 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { toTaskDTO } from "@/lib/office";
-import { assignAndRun, executeOpenWork, executeTask } from "@/lib/executeWork";
-import { privateNoStore, requireAuth, requireOwner } from "@/lib/auth";
+import {
+  assignAndRun,
+  executeOpenWork,
+  executeTask,
+  TaskNotFoundError,
+} from "@/lib/executeWork";
+import { privateNoStore, requireOwner } from "@/lib/auth";
+import { AI_RATE, clampRunOpenLimit, rateLimit, rateLimitAi } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
+function isMissingRecord(e: unknown): boolean {
+  return (
+    e instanceof TaskNotFoundError ||
+    (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2025") ||
+    (e instanceof Error && /Record to update not found|not found/i.test(e.message))
+  );
+}
+
 export async function GET(request: NextRequest) {
-  const identity = await requireAuth(request);
+  const identity = await requireOwner(request);
   if (identity instanceof Response) return identity;
 
   const tasks = await prisma.task.findMany({
     include: { assignedTo: { include: { department: true } } },
     orderBy: { updatedAt: "desc" },
   });
-  const opts = { includeSecrets: true };
   return NextResponse.json(
-    tasks.map((t) => toTaskDTO(t, opts)),
+    tasks.map((t) => toTaskDTO(t, { includeSecrets: true })),
     { headers: privateNoStore }
   );
 }
@@ -40,17 +54,40 @@ export async function POST(req: NextRequest) {
       deliverable,
     } = body;
 
+    const aiAction =
+      action === "run" ||
+      action === "run_open" ||
+      action === "assign_and_run" ||
+      (!action && assignedToId && body.run !== false);
+
+    if (aiAction) {
+      const limited = rateLimitAi(
+        req,
+        "task-ai",
+        { perMinute: AI_RATE.taskAiPerMinute, perDay: AI_RATE.taskAiPerDay },
+        identity
+      );
+      if (limited) return limited;
+    } else {
+      const limited = rateLimit(
+        req,
+        "task-mutate",
+        { limit: AI_RATE.mutatePerMinute, windowMs: 60_000 },
+        identity
+      );
+      if (limited) return limited;
+    }
+
     if (action === "run" && taskId) {
       const result = await executeTask(taskId);
       return NextResponse.json(result, { headers: privateNoStore });
     }
 
     if (action === "run_open") {
-      const results = await executeOpenWork(
-        typeof body.limit === "number" ? body.limit : 8
-      );
+      const limit = clampRunOpenLimit(body.limit);
+      const results = await executeOpenWork(limit);
       return NextResponse.json(
-        { count: results.length, tasks: results },
+        { count: results.length, tasks: results, limit },
         { headers: privateNoStore }
       );
     }
@@ -73,6 +110,13 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "approve" && taskId) {
+      const existing = await prisma.task.findUnique({ where: { id: taskId } });
+      if (!existing) {
+        return NextResponse.json(
+          { error: "المهمة غير موجودة — حدّث الصفحة" },
+          { status: 404, headers: privateNoStore }
+        );
+      }
       const updated = await prisma.task.update({
         where: { id: taskId },
         data: {
@@ -88,17 +132,22 @@ export async function POST(req: NextRequest) {
             status: { in: ["PENDING", "IN_PROGRESS", "AWAITING_CEO_APPROVAL"] },
           },
         });
-        await prisma.agent.update({
+        const agent = await prisma.agent.findUnique({
           where: { id: updated.assignedToId },
-          data: { status: open > 0 ? "BUSY" : "ACTIVE" },
         });
-        await prisma.message.create({
-          data: {
-            agentId: updated.assignedToId,
-            sender: "SYSTEM",
-            content: `وافق المدير على المهمة «${updated.title}».`,
-          },
-        });
+        if (agent) {
+          await prisma.agent.update({
+            where: { id: updated.assignedToId },
+            data: { status: open > 0 ? "BUSY" : "ACTIVE" },
+          });
+          await prisma.message.create({
+            data: {
+              agentId: updated.assignedToId,
+              sender: "SYSTEM",
+              content: `وافق المدير على المهمة «${updated.title}».`,
+            },
+          });
+        }
       }
       return NextResponse.json(toTaskDTO(updated, { includeSecrets: true }), {
         headers: privateNoStore,
@@ -106,6 +155,13 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "reject" && taskId) {
+      const existing = await prisma.task.findUnique({ where: { id: taskId } });
+      if (!existing) {
+        return NextResponse.json(
+          { error: "المهمة غير موجودة — حدّث الصفحة" },
+          { status: 404, headers: privateNoStore }
+        );
+      }
       const updated = await prisma.task.update({
         where: { id: taskId },
         data: {
@@ -121,10 +177,15 @@ export async function POST(req: NextRequest) {
             status: { in: ["PENDING", "IN_PROGRESS", "AWAITING_CEO_APPROVAL"] },
           },
         });
-        await prisma.agent.update({
+        const agent = await prisma.agent.findUnique({
           where: { id: updated.assignedToId },
-          data: { status: open > 0 ? "BUSY" : "ACTIVE" },
         });
+        if (agent) {
+          await prisma.agent.update({
+            where: { id: updated.assignedToId },
+            data: { status: open > 0 ? "BUSY" : "ACTIVE" },
+          });
+        }
       }
       return NextResponse.json(toTaskDTO(updated, { includeSecrets: true }), {
         headers: privateNoStore,
@@ -133,6 +194,13 @@ export async function POST(req: NextRequest) {
 
     if (action === "handoff" && taskId) {
       const { toAgentId } = body;
+      const existing = await prisma.task.findUnique({ where: { id: taskId } });
+      if (!existing) {
+        return NextResponse.json(
+          { error: "المهمة غير موجودة — حدّث الصفحة" },
+          { status: 404, headers: privateNoStore }
+        );
+      }
       const updated = await prisma.task.update({
         where: { id: taskId },
         data: {
@@ -147,6 +215,13 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "submit_for_approval" && taskId) {
+      const existing = await prisma.task.findUnique({ where: { id: taskId } });
+      if (!existing) {
+        return NextResponse.json(
+          { error: "المهمة غير موجودة — حدّث الصفحة" },
+          { status: 404, headers: privateNoStore }
+        );
+      }
       const updated = await prisma.task.update({
         where: { id: taskId },
         data: {
@@ -167,7 +242,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Create + optionally run immediately when assigned
     if (assignedToId && body.run !== false) {
       const result = await assignAndRun({
         title,
@@ -191,10 +265,13 @@ export async function POST(req: NextRequest) {
     });
 
     if (assignedToId) {
-      await prisma.agent.update({
-        where: { id: assignedToId },
-        data: { status: "BUSY" },
-      });
+      const agent = await prisma.agent.findUnique({ where: { id: assignedToId } });
+      if (agent) {
+        await prisma.agent.update({
+          where: { id: assignedToId },
+          data: { status: "BUSY" },
+        });
+      }
     }
 
     return NextResponse.json(toTaskDTO(task, { includeSecrets: true }), {
@@ -203,6 +280,17 @@ export async function POST(req: NextRequest) {
     });
   } catch (e) {
     console.error(e);
+    if (isMissingRecord(e)) {
+      return NextResponse.json(
+        {
+          error:
+            e instanceof Error
+              ? e.message
+              : "المهمة غير موجودة — حدّث الصفحة وأعد المحاولة",
+        },
+        { status: 404, headers: privateNoStore }
+      );
+    }
     const msg = e instanceof Error ? e.message : "فشل العملية";
     return NextResponse.json({ error: msg }, { status: 500, headers: privateNoStore });
   }

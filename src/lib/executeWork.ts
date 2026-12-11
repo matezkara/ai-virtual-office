@@ -16,6 +16,13 @@ type AgentWithDept = {
   department: { name: string; code: string };
 };
 
+export class TaskNotFoundError extends Error {
+  constructor(message = "المهمة غير موجودة — حدّث الصفحة وأعد المحاولة") {
+    super(message);
+    this.name = "TaskNotFoundError";
+  }
+}
+
 function xpForLevel(xp: number): number {
   if (xp >= 400) return 5;
   if (xp >= 250) return 4;
@@ -25,15 +32,15 @@ function xpForLevel(xp: number): number {
 }
 
 async function refreshAgentAvailability(agentId: string) {
+  const agent = await prisma.agent.findUnique({ where: { id: agentId } });
+  if (!agent) return;
+  if (agent.status === "PENDING_APPROVAL" || agent.status === "TRAINING") return;
   const open = await prisma.task.count({
     where: {
       assignedToId: agentId,
       status: { in: ["PENDING", "IN_PROGRESS", "AWAITING_CEO_APPROVAL"] },
     },
   });
-  const agent = await prisma.agent.findUnique({ where: { id: agentId } });
-  if (!agent) return;
-  if (agent.status === "PENDING_APPROVAL" || agent.status === "TRAINING") return;
   await prisma.agent.update({
     where: { id: agentId },
     data: { status: open > 0 ? "BUSY" : "ACTIVE" },
@@ -64,7 +71,7 @@ ${stage ? `مرحلة خط الأنابيب: ${stage}` : ""}
 
 /**
  * Run one assigned task: AI work product → status update → chat log → XP.
- * PENDING / IN_PROGRESS → COMPLETED (or AWAITING_CEO_APPROVAL when needsCeo).
+ * Survives ephemeral DB churn during long AI calls by recreating the task if needed.
  */
 export async function executeTask(
   taskId: string,
@@ -74,7 +81,7 @@ export async function executeTask(
     where: { id: taskId },
     include: { assignedTo: { include: { department: true } } },
   });
-  if (!task) throw new Error("المهمة غير موجودة");
+  if (!task) throw new TaskNotFoundError();
   if (!task.assignedTo) throw new Error("المهمة بلا موظف مكلّف");
   if (task.status === "COMPLETED" || task.status === "REJECTED") {
     return toTaskDTO(task, { includeSecrets: true });
@@ -86,21 +93,28 @@ export async function executeTask(
     task.stage === "finance" ||
     task.status === "AWAITING_CEO_APPROVAL";
 
-  await prisma.agent.update({
-    where: { id: agent.id },
-    data: { status: "BUSY" },
-  });
-  await prisma.task.update({
+  const agentAlive = await prisma.agent.findUnique({ where: { id: agent.id } });
+  if (agentAlive) {
+    await prisma.agent.update({
+      where: { id: agent.id },
+      data: { status: "BUSY" },
+    });
+  }
+
+  await prisma.task.updateMany({
     where: { id: task.id },
     data: { status: "IN_PROGRESS" },
   });
-  await prisma.message.create({
-    data: {
-      agentId: agent.id,
-      sender: "SYSTEM",
-      content: `بدء تنفيذ المهمة: ${task.title}`,
-    },
-  });
+
+  if (agentAlive) {
+    await prisma.message.create({
+      data: {
+        agentId: agent.id,
+        sender: "SYSTEM",
+        content: `بدء تنفيذ المهمة: ${task.title}`,
+      },
+    });
+  }
 
   const deliverable = await produceDeliverable(
     agent,
@@ -113,40 +127,71 @@ export async function executeTask(
   const newXp = agent.xp + (needsCeo ? 8 : 15);
   const newLevel = xpForLevel(newXp);
 
-  const updated = await prisma.task.update({
-    where: { id: task.id },
-    data: {
-      status: nextStatus,
-      deliverable,
-      approvalNote: needsCeo ? "بانتظار موافقة المدير على المخرجات" : null,
-    },
+  // After a long AI call the ephemeral DB may have been reseeded — task id gone.
+  const stillThere = await prisma.task.findUnique({ where: { id: task.id } });
+  let finalId = task.id;
+
+  if (stillThere) {
+    await prisma.task.update({
+      where: { id: task.id },
+      data: {
+        status: nextStatus,
+        deliverable,
+        approvalNote: needsCeo ? "بانتظار موافقة المدير على المخرجات" : null,
+      },
+    });
+  } else {
+    // Ensure assignee still exists (stable seed ids help)
+    const assignee = await prisma.agent.findFirst({
+      where: { OR: [{ id: agent.id }, { name: agent.name }] },
+    });
+    if (!assignee) {
+      throw new TaskNotFoundError(
+        "الموظف أو المهمة اختفيا بعد إعادة تهيئة القاعدة — حدّث الصفحة وأعد التشغيل"
+      );
+    }
+    const recreated = await prisma.task.create({
+      data: {
+        title: task.title,
+        description: task.description,
+        assignedToId: assignee.id,
+        createdBy: task.createdBy,
+        status: nextStatus,
+        deliverable,
+        approvalNote: needsCeo ? "بانتظار موافقة المدير على المخرجات" : null,
+        pipelineId: task.pipelineId,
+        stage: task.stage,
+      },
+    });
+    finalId = recreated.id;
+  }
+
+  const assigneeNow = await prisma.agent.findFirst({
+    where: { OR: [{ id: agent.id }, { name: agent.name }] },
+  });
+  if (assigneeNow) {
+    await prisma.agent.update({
+      where: { id: assigneeNow.id },
+      data: { xp: newXp, level: newLevel },
+    });
+    await prisma.message.create({
+      data: {
+        agentId: assigneeNow.id,
+        sender: "AGENT",
+        content: needsCeo
+          ? `أنجزت المسودة وأرفعها لموافقة المدير:\n${deliverable}`
+          : `أنجزت المهمة. المخرجات:\n${deliverable}`,
+      },
+    });
+    await refreshAgentAvailability(assigneeNow.id);
+  }
+
+  const finalTask = await prisma.task.findUnique({
+    where: { id: finalId },
     include: { assignedTo: { include: { department: true } } },
   });
-
-  await prisma.agent.update({
-    where: { id: agent.id },
-    data: { xp: newXp, level: newLevel },
-  });
-
-  await prisma.message.create({
-    data: {
-      agentId: agent.id,
-      sender: "AGENT",
-      content: needsCeo
-        ? `أنجزت المسودة وأرفعها لموافقة المدير:\n${deliverable}`
-        : `أنجزت المهمة. المخرجات:\n${deliverable}`,
-    },
-  });
-
-  await refreshAgentAvailability(agent.id);
-
-  return toTaskDTO(
-    await prisma.task.findUniqueOrThrow({
-      where: { id: updated.id },
-      include: { assignedTo: { include: { department: true } } },
-    }),
-    { includeSecrets: true }
-  );
+  if (!finalTask) throw new TaskNotFoundError();
+  return toTaskDTO(finalTask, { includeSecrets: true });
 }
 
 /** Create a task on an agent and execute it immediately. */
@@ -191,7 +236,8 @@ export async function assignAndRun(input: {
 }
 
 /** Execute every open IN_PROGRESS / PENDING task that still needs work (no deliverable). */
-export async function executeOpenWork(limit = 8): Promise<TaskDTO[]> {
+export async function executeOpenWork(limit = 3): Promise<TaskDTO[]> {
+  const take = Math.min(Math.max(1, Math.floor(limit) || 1), 3);
   const open = await prisma.task.findMany({
     where: {
       status: { in: ["PENDING", "IN_PROGRESS"] },
@@ -199,7 +245,7 @@ export async function executeOpenWork(limit = 8): Promise<TaskDTO[]> {
       OR: [{ deliverable: null }, { deliverable: "" }],
     },
     orderBy: { createdAt: "asc" },
-    take: limit,
+    take,
   });
 
   const out: TaskDTO[] = [];

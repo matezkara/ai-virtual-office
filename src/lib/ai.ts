@@ -1,17 +1,56 @@
-import OpenAI from "openai";
+/**
+ * Gemini chat via native generateContent (primary) with OpenAI-compat fallback.
+ * Bound secrets: AI_API_KEY, AI_BASE_URL (optional), AI_MODEL (optional).
+ *
+ * Note (Dec 2026): gemini-2.0-flash / 2.0-flash-lite were shut down 2026-06-01.
+ * Retired ids are remapped so an old AI_MODEL secret still works.
+ */
 
-export function isAiConfigured(): boolean {
-  return Boolean(process.env.AI_API_KEY?.trim());
+/** Strip quotes / Bearer prefix that sometimes land in bound secret values. */
+export function cleanAiSecret(raw: string | undefined | null): string {
+  if (!raw) return "";
+  let s = raw.trim();
+  if (
+    (s.startsWith('"') && s.endsWith('"')) ||
+    (s.startsWith("'") && s.endsWith("'"))
+  ) {
+    s = s.slice(1, -1).trim();
+  }
+  if (/^bearer\s+/i.test(s)) s = s.replace(/^bearer\s+/i, "").trim();
+  return s;
 }
 
-function getClient(): OpenAI | null {
-  if (!isAiConfigured()) return null;
-  return new OpenAI({
-    apiKey: process.env.AI_API_KEY!.trim(),
-    baseURL:
-      process.env.AI_BASE_URL?.trim() ||
-      "https://generativelanguage.googleapis.com/v1beta/openai/",
-  });
+export function isAiConfigured(): boolean {
+  return Boolean(cleanAiSecret(process.env.AI_API_KEY));
+}
+
+function apiKey(): string {
+  return cleanAiSecret(process.env.AI_API_KEY);
+}
+
+/** Current fast default — replacement for shut-down gemini-2.0-flash. */
+export const DEFAULT_AI_MODEL = "gemini-3.6-flash";
+
+/** Map shut-down / deprecated model ids → working replacements. */
+const RETIRED_MODEL_MAP: Record<string, string> = {
+  "gemini-2.0-flash": "gemini-3.6-flash",
+  "gemini-2.0-flash-001": "gemini-3.6-flash",
+  "gemini-2.0-flash-exp": "gemini-3.6-flash",
+  "gemini-2.0-flash-lite": "gemini-3.1-flash-lite",
+  "gemini-2.0-flash-lite-001": "gemini-3.1-flash-lite",
+  "gemini-1.5-flash": "gemini-3.6-flash",
+  "gemini-1.5-flash-latest": "gemini-3.6-flash",
+  "gemini-1.5-pro": "gemini-3.8-flash",
+  "gemini-pro": "gemini-3.6-flash",
+  "gemini-2.5-flash": "gemini-3.5-flash-lite",
+  "gemini-2.5-pro": "gemini-3.8-flash",
+};
+
+function normalizeModelId(raw: string): string {
+  let m = cleanAiSecret(raw);
+  if (m.toLowerCase().startsWith("models/")) m = m.slice("models/".length);
+  const mapped = RETIRED_MODEL_MAP[m] || RETIRED_MODEL_MAP[m.toLowerCase()];
+  return mapped || m;
 }
 
 function agentNameFromPrompt(systemPrompt: string): string {
@@ -22,15 +61,17 @@ function agentNameFromPrompt(systemPrompt: string): string {
 function offlineReply(
   systemPrompt: string,
   userMessage: string,
-  reason: "missing_key" | "api_error"
+  reason: "missing_key" | "api_error",
+  detail?: string
 ): string {
   const name = agentNameFromPrompt(systemPrompt);
   const short = userMessage.slice(0, 80);
   const hint =
     reason === "missing_key"
       ? "وضع تجريبي — مفتاح AI غير مضبوط على الخادم"
-      : "تعذر الاتصال بخدمة AI — تحقق من المفتاح والنموذج وAI_BASE_URL";
-  // Work-execution prompts ask for deliverables — return a stub product, not a chat ack.
+      : detail
+        ? `تعذر الرد من Gemini: ${detail}`
+        : "تعذر الاتصال بخدمة AI — تحقق من المفتاح والنموذج وAI_BASE_URL";
   if (userMessage.includes("نفّذ المهمة") || userMessage.includes("المخرجات النهائية")) {
     return [
       `مخرجات عمل من ${name}:`,
@@ -43,51 +84,248 @@ function offlineReply(
   return `مرحباً، أنا ${name}. استلمت طلبك بخصوص «${short}». سأعمل عليه وفقاً لصلاحياتي وحواجز الأمان الخاصة بي، وسأوافيك بالتحديث قريباً. (${hint})`;
 }
 
-function errorDetail(err: unknown): string {
-  if (!err || typeof err !== "object") return String(err);
-  const e = err as {
-    message?: string;
-    status?: number;
-    code?: string;
-    error?: { message?: string };
+function preferredModels(): string[] {
+  const primary = normalizeModelId(
+    cleanAiSecret(process.env.AI_MODEL) || DEFAULT_AI_MODEL
+  );
+  const fallbacks = [
+    primary,
+    "gemini-3.6-flash",
+    "gemini-4-hydrogen",
+    "gemini-3.8-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-flash-latest",
+  ];
+  return Array.from(new Set(fallbacks.map(normalizeModelId).filter(Boolean)));
+}
+
+type ChatTurn = { role: "user" | "assistant" | "system"; content: string };
+
+function toGeminiContents(history: ChatTurn[], userMessage: string) {
+  const contents: { role: "user" | "model"; parts: { text: string }[] }[] = [];
+  for (const h of history) {
+    if (h.role === "system") continue;
+    contents.push({
+      role: h.role === "assistant" ? "model" : "user",
+      parts: [{ text: h.content }],
+    });
+  }
+  contents.push({ role: "user", parts: [{ text: userMessage }] });
+  return contents;
+}
+
+function extractGeminiText(data: unknown): string | null {
+  if (!data || typeof data !== "object") return null;
+  const d = data as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
   };
-  const parts = [
-    e.status != null ? `status=${e.status}` : null,
-    e.code ? `code=${e.code}` : null,
-    e.error?.message || e.message || null,
-  ].filter(Boolean);
-  return parts.join(" ") || "unknown";
+  const parts = d.candidates?.[0]?.content?.parts || [];
+  const text = parts
+    .map((p) => p.text || "")
+    .join("")
+    .trim();
+  return text || null;
+}
+
+async function callGeminiNative(
+  systemPrompt: string,
+  userMessage: string,
+  history: ChatTurn[],
+  model: string,
+  opts: { useQueryKey?: boolean; inlineSystem?: boolean } = {}
+): Promise<{ ok: true; text: string } | { ok: false; detail: string; retryModel?: boolean }> {
+  const key = apiKey();
+  const qs = opts.useQueryKey ? `?key=${encodeURIComponent(key)}` : "";
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    model
+  )}:generateContent${qs}`;
+
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (!opts.useQueryKey) headers["x-goog-api-key"] = key;
+
+  const body: Record<string, unknown> = {
+    contents: opts.inlineSystem
+      ? toGeminiContents(
+          [{ role: "user", content: `تعليمات النظام:\n${systemPrompt}` }, ...history],
+          userMessage
+        )
+      : toGeminiContents(history, userMessage),
+    generationConfig: {
+      temperature: 0.7,
+      maxOutputTokens: 800,
+    },
+  };
+  if (!opts.inlineSystem) {
+    body.systemInstruction = { parts: [{ text: systemPrompt }] };
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+    });
+  } catch (e) {
+    return {
+      ok: false,
+      detail: e instanceof Error ? e.message : "فشل الشبكة إلى Gemini",
+    };
+  }
+
+  const raw = await res.text();
+  let data: unknown = null;
+  try {
+    data = raw ? JSON.parse(raw) : null;
+  } catch {
+    /* ignore */
+  }
+
+  if (!res.ok) {
+    const errObj = data as { error?: { message?: string; status?: string } } | null;
+    const msg = errObj?.error?.message || raw.slice(0, 160) || res.statusText;
+    const retryModel =
+      res.status === 404 ||
+      res.status === 400 ||
+      /not found|NOT_FOUND|invalid model|is not found|unsupported/i.test(msg);
+    return {
+      ok: false,
+      detail: `HTTP ${res.status}: ${msg}`.slice(0, 220),
+      retryModel,
+    };
+  }
+
+  const text = extractGeminiText(data);
+  if (!text) {
+    return { ok: false, detail: "رد فارغ من النموذج" };
+  }
+  return { ok: true, text };
+}
+
+function openaiCompatBase(): string {
+  const configured = cleanAiSecret(process.env.AI_BASE_URL);
+  const fallback = "https://generativelanguage.googleapis.com/v1beta/openai/";
+  if (!configured) return fallback;
+  // If someone bound the native root by mistake, force the openai compat path.
+  if (
+    /generativelanguage\.googleapis\.com/i.test(configured) &&
+    !/\/openai\/?$/i.test(configured)
+  ) {
+    return fallback;
+  }
+  return configured.endsWith("/") ? configured : `${configured}/`;
+}
+
+async function callOpenAiCompat(
+  systemPrompt: string,
+  userMessage: string,
+  history: ChatTurn[],
+  model: string
+): Promise<{ ok: true; text: string } | { ok: false; detail: string; retryModel?: boolean }> {
+  try {
+    const OpenAI = (await import("openai")).default;
+    const client = new OpenAI({
+      apiKey: apiKey(),
+      baseURL: openaiCompatBase(),
+    });
+    const res = await client.chat.completions.create({
+      model,
+      messages: [
+        { role: "system", content: systemPrompt },
+        ...history.filter((h) => h.role !== "system"),
+        { role: "user", content: userMessage },
+      ],
+      temperature: 0.7,
+      max_tokens: 800,
+    });
+    const text = res.choices[0]?.message?.content?.trim();
+    if (!text) return { ok: false, detail: "رد فارغ من مسار OpenAI-compat" };
+    return { ok: true, text };
+  } catch (err) {
+    const e = err as { status?: number; message?: string; error?: { message?: string } };
+    const msg = e.error?.message || e.message || "";
+    const detail = [
+      e.status != null ? `status=${e.status}` : null,
+      msg || null,
+    ]
+      .filter(Boolean)
+      .join(" ");
+    const retryModel =
+      e.status === 404 ||
+      e.status === 400 ||
+      /not found|NOT_FOUND|invalid model|is not found/i.test(msg);
+    return {
+      ok: false,
+      detail: detail || "فشل OpenAI-compat",
+      retryModel,
+    };
+  }
 }
 
 export async function chatCompletion(
   systemPrompt: string,
   userMessage: string,
-  history: { role: "user" | "assistant" | "system"; content: string }[] = []
+  history: ChatTurn[] = []
 ): Promise<string> {
-  const client = getClient();
-  if (!client) {
+  if (!isAiConfigured()) {
     return offlineReply(systemPrompt, userMessage, "missing_key");
   }
-  try {
-    const model = process.env.AI_MODEL?.trim() || "gemini-2.0-flash";
-    const res = await client.chat.completions.create({
-      model,
-      messages: [
-        { role: "system", content: systemPrompt },
-        ...history,
-        { role: "user", content: userMessage },
-      ],
-      temperature: 0.7,
-      max_tokens: 600,
-    });
-    const text = res.choices[0]?.message?.content?.trim();
-    if (text) return text;
-    console.error("[ai] empty completion for model", model);
-    return offlineReply(systemPrompt, userMessage, "api_error");
-  } catch (err) {
-    console.error("[ai] chatCompletion failed:", errorDetail(err));
-    return offlineReply(systemPrompt, userMessage, "api_error");
+
+  const models = preferredModels();
+  const errors: string[] = [];
+
+  for (const model of models) {
+    let native = await callGeminiNative(systemPrompt, userMessage, history, model);
+    if (native.ok) return native.text;
+    errors.push(`native/${model}: ${native.detail}`);
+
+    // Retry once with query-key auth (some hosts strip custom headers).
+    if (!native.ok && /401|403|API_KEY|PERMISSION|UNAUTHENTICATED/i.test(native.detail)) {
+      native = await callGeminiNative(systemPrompt, userMessage, history, model, {
+        useQueryKey: true,
+      });
+      if (native.ok) return native.text;
+      errors.push(`native-qkey/${model}: ${native.detail}`);
+    }
+
+    // Retry without systemInstruction if the model rejects it.
+    if (
+      !native.ok &&
+      /systemInstruction|system_instruction|invalid/i.test(native.detail)
+    ) {
+      native = await callGeminiNative(systemPrompt, userMessage, history, model, {
+        inlineSystem: true,
+      });
+      if (native.ok) return native.text;
+      errors.push(`native-inline/${model}: ${native.detail}`);
+    }
+
+    if (!native.ok && /401|403|API_KEY|PERMISSION|UNAUTHENTICATED/i.test(native.detail)) {
+      break;
+    }
   }
+
+  for (const model of models) {
+    const compat = await callOpenAiCompat(systemPrompt, userMessage, history, model);
+    if (compat.ok) return compat.text;
+    errors.push(`compat/${model}: ${compat.detail}`);
+    if (compat.retryModel === false && /401|403|API_KEY|PERMISSION/i.test(compat.detail)) {
+      break;
+    }
+  }
+
+  console.error("[ai] chatCompletion failed:", errors.join(" | "));
+  const summary =
+    errors.find((e) => /404|NOT_FOUND|not found/i.test(e)) ||
+    errors[0] ||
+    "فشل غير معروف";
+  return offlineReply(
+    systemPrompt,
+    userMessage,
+    "api_error",
+    summary.slice(0, 180)
+  );
 }
 
 export async function meetingBroadcast(
@@ -96,25 +334,14 @@ export async function meetingBroadcast(
   topic: string,
   mode: "executive" | "allhands" | "live"
 ): Promise<string> {
-  const client = getClient();
   const prompt = `أنت ${agentName}، ${role}. في اجتماع (${mode}) حول: ${topic}. أجب بجملة أو جملتين بالعربية الفصحى المهنية كمساهمة موجزة.`;
-  if (!client) {
+  if (!isAiConfigured()) {
     return `بصفتي ${role}، أؤكد جاهزية فريقي لموضوع «${topic}» وسأتابع التنفيذ فوراً.`;
   }
   try {
-    const model = process.env.AI_MODEL?.trim() || "gemini-2.0-flash";
-    const res = await client.chat.completions.create({
-      model,
-      messages: [
-        { role: "system", content: prompt },
-        { role: "user", content: `قدّم مداخلتك حول: ${topic}` },
-      ],
-      temperature: 0.8,
-      max_tokens: 200,
-    });
-    return res.choices[0]?.message?.content?.trim() || `أتفق مع توجه الاجتماع بخصوص ${topic}.`;
+    return await chatCompletion(prompt, `قدّم مداخلتك حول: ${topic}`, []);
   } catch (err) {
-    console.error("[ai] meetingBroadcast failed:", errorDetail(err));
+    console.error("[ai] meetingBroadcast failed:", err);
     return `بصفتي ${role}، أؤكد جاهزية فريقي لموضوع «${topic}».`;
   }
 }

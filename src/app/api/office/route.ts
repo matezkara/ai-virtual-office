@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getOfficeState } from "@/lib/office";
-import { privateNoStore, requireAuth } from "@/lib/auth";
+import { privateNoStore, requireOwner } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  const identity = await requireAuth(request);
+  const identity = await requireOwner(request);
   if (identity instanceof Response) return identity;
 
   try {
