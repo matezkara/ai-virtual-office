@@ -31,6 +31,12 @@ import LiveMeetingPanel from "./LiveMeetingPanel";
 import Office2DView from "./office2d/Office2DView";
 import OrgChart from "./OrgChart";
 import ReceptionQueue from "./ReceptionQueue";
+import TaskProgressBar, {
+  DEFAULT_TASK_ETA_SEC,
+  finishTaskProgress,
+  makeTaskProgress,
+  type TaskProgressState,
+} from "./TaskProgress";
 
 type Tab = "panel" | "sim" | "org" | "reception";
 
@@ -46,6 +52,7 @@ export default function OfficeApp() {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [workNote, setWorkNote] = useState<string | null>(null);
+  const [taskProgress, setTaskProgress] = useState<TaskProgressState | null>(null);
   const [panelRole, setPanelRoleState] = useState<OfficeRole>("admin");
 
   useEffect(() => {
@@ -268,21 +275,75 @@ export default function OfficeApp() {
       setActionError("اعتمد الموظف أولاً قبل تكليفه");
       return;
     }
-    setWorkNote(`جاري تنفيذ مهمة على ${selected.name}…`);
-    const data = await mutate("تكليف", () =>
-      fetch("/api/tasks", {
+    setBusy(true);
+    setActionError(null);
+    const progress = makeTaskProgress(DEFAULT_TASK_ETA_SEC);
+    setTaskProgress(progress);
+    const etaAt = new Date(Date.now() + DEFAULT_TASK_ETA_SEC * 1000).toLocaleTimeString("ar");
+    setWorkNote(
+      `تنفيذ على ${selected.name} · تقدّم ظاهر · متوقع الإنهاء ≈ ${DEFAULT_TASK_ETA_SEC}ث (${etaAt})`
+    );
+    try {
+      const createRes = await fetch("/api/tasks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: "assign_and_run",
           title: brief.slice(0, 80) || `مهمة لـ ${selected.name}`,
           description: brief || "نفّذ مهمة عمل مختصرة وقدّم مخرجاً واضحاً.",
           assignedToId: selected.id,
+          run: false,
+          status: "IN_PROGRESS",
         }),
-      })
-    );
-    if (data?.deliverable) {
-      setWorkNote(`${selected.name} أنجز: ${String(data.deliverable).slice(0, 180)}…`);
+      });
+      const created = await createRes.json().catch(() => null);
+      if (!createRes.ok || !created?.id) {
+        setActionError(
+          typeof created?.error === "string" ? created.error : "فشل إنشاء المهمة"
+        );
+        return;
+      }
+      const ac = new AbortController();
+      const kill = window.setTimeout(() => ac.abort(), 55_000);
+      let data: Record<string, unknown> | null = null;
+      let res: Response | null = null;
+      try {
+        res = await fetch("/api/tasks", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "run", taskId: created.id }),
+          signal: ac.signal,
+        });
+        data = await res.json().catch(() => null);
+      } finally {
+        clearTimeout(kill);
+      }
+      if (!res?.ok) {
+        setActionError(
+          typeof data?.error === "string"
+            ? String(data.error)
+            : res?.status === 502 || res?.status === 504
+              ? "فشل التنفيذ (502) — مهلة الخادم. أعد المحاولة."
+              : "فشل التنفيذ"
+        );
+        return;
+      }
+      await refresh();
+      if (data?.deliverable) {
+        setWorkNote(
+          `${selected.name} أنجز (100%): ${String(data.deliverable).slice(0, 180)}…`
+        );
+      } else {
+        setWorkNote(`${selected.name} أنهى المهمة`);
+      }
+    } catch (e) {
+      const aborted = e instanceof DOMException && e.name === "AbortError";
+      setActionError(
+        aborted ? "انتهت مهلة التنفيذ — أعد المحاولة" : "تعذر تنفيذ المهمة"
+      );
+    } finally {
+      setTaskProgress((p) => finishTaskProgress(p));
+      window.setTimeout(() => setTaskProgress(null), 1600);
+      setBusy(false);
     }
   }
 
@@ -592,6 +653,14 @@ export default function OfficeApp() {
 
           <div className="panel flex-1 overflow-hidden p-3">
             <h2 className="mb-2 text-sm font-bold">الموظفون</h2>
+            {taskProgress && (
+              <div className="mb-2 overflow-hidden rounded-xl border border-teal-500/20">
+                <TaskProgressBar
+                  progress={taskProgress}
+                  agentName={selected?.name}
+                />
+              </div>
+            )}
             {selected && allowPipeline && (
               <button
                 type="button"
