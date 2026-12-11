@@ -106,44 +106,19 @@ export default function AvatarFigure({
         />
       )}
 
-      {/* Office chair */}
+      {/* Chair back (behind person) */}
       {seated && (
         <g>
-          <path d="M -10 20 L 10 18 L 9 34 L -9 36 Z" fill="#4a5564" stroke="#2c333c" strokeWidth={0.6} />
-          <path d="M -9 36 L 9 34 L 9 40 L -9 42 Z" fill="#3d4450" />
-          <path d="M -12 12 L 12 10 L 10 20 L -10 22 Z" fill="#5b6572" />
+          <path d="M -11 8 L 11 6 L 10 18 L -10 20 Z" fill="#5b6572" />
+          <path d="M -10 20 L 10 18 L 9 28 L -9 30 Z" fill="#4a5564" />
         </g>
       )}
 
-      {/* Desk + monitor in front of seated worker (drawn with person so it stays visible) */}
-      {seated && phase !== "meeting" && (
-        <g>
-          <path
-            d="M -20 26 L 20 24 L 18 36 L -18 38 Z"
-            fill="#6b5340"
-            stroke="#3d3228"
-            strokeWidth={1}
-          />
-          <path d="M -18 38 L 18 36 L 18 42 L -18 44 Z" fill="#4a3a2c" />
-          <rect x={-9} y={12} width={18} height={12} rx={1.5} fill="#0f172a" stroke="#7eb8d4" strokeWidth={1.1} />
-          <rect
-            x={-7}
-            y={14}
-            width={14}
-            height={7}
-            fill={working ? "#7eb8d4" : "#94a3b8"}
-            opacity={working ? 0.45 : 0.22}
-          />
-        </g>
-      )}
-
-      {/* Legs */}
+      {/* Legs — mostly hidden by desk when seated */}
       {seated ? (
-        <g>
-          <path d="M -5 24 Q -6.5 34 -5 44" stroke={pants} strokeWidth={4.2} fill="none" strokeLinecap="round" />
-          <path d="M 5 24 Q 6.5 34 5 44" stroke={pants} strokeWidth={4.2} fill="none" strokeLinecap="round" />
-          <ellipse cx={-5} cy={45} rx={3.6} ry={1.6} fill="#1a1510" />
-          <ellipse cx={5} cy={45} rx={3.6} ry={1.6} fill="#1a1510" />
+        <g opacity={0.55}>
+          <path d="M -5 22 Q -6 30 -5 36" stroke={pants} strokeWidth={4} fill="none" strokeLinecap="round" />
+          <path d="M 5 22 Q 6 30 5 36" stroke={pants} strokeWidth={4} fill="none" strokeLinecap="round" />
         </g>
       ) : (
         <g>
@@ -154,53 +129,79 @@ export default function AvatarFigure({
         </g>
       )}
 
-      {/* Torso */}
+      {/* Upper torso (desk will cover the lap) */}
       <path
         d={
           seated
-            ? "M -8 4 C -9 12 -9 20 -6.5 25 C -2.5 28 2.5 28 6.5 25 C 9 20 9 12 8 4 C 4 1 0 0 -8 4 Z"
+            ? "M -8 2 C -9 8 -9 14 -7 18 C -3 20 3 20 7 18 C 9 14 9 8 8 2 C 4 0 0 -1 -8 2 Z"
             : "M -7.5 2 C -8.5 10 -8.5 18 -6 23 C -2 26 2 26 6 23 C 8.5 18 8.5 10 7.5 2 C 3.5 -1 0 -2 -7.5 2 Z"
         }
         fill={shirt}
       />
-      <ellipse cx={-7.5} cy={7} rx={2.6} ry={3.3} fill={shirt} />
-      <ellipse cx={7.5} cy={7} rx={2.6} ry={3.3} fill={shirt} />
+      <ellipse cx={-7.5} cy={6} rx={2.6} ry={3.2} fill={shirt} />
+      <ellipse cx={7.5} cy={6} rx={2.6} ry={3.2} fill={shirt} />
 
-      {/* Blazer lapels / open collar */}
       {blazer ? (
         <>
-          <path d="M -7 3 L -2 22 L -5 24 L -9 8 Z" fill="#15202b" opacity={0.35} />
-          <path d="M 7 3 L 2 22 L 5 24 L 9 8 Z" fill="#15202b" opacity={0.35} />
+          <path d="M -7 2 L -2 16 L -5 18 L -9 6 Z" fill="#15202b" opacity={0.35} />
+          <path d="M 7 2 L 2 16 L 5 18 L 9 6 Z" fill="#15202b" opacity={0.35} />
           {isExec && (
             <>
-              <path d="M -2.2 3 L 0 8 L 2.2 3" fill="#f5f0e8" />
-              <rect x={-0.9} y={8} width={1.8} height={7} fill="#8b1a1a" opacity={0.85} />
+              <path d="M -2.2 2 L 0 7 L 2.2 2" fill="#f5f0e8" />
+              <rect x={-0.9} y={7} width={1.8} height={6} fill="#8b1a1a" opacity={0.85} />
             </>
           )}
         </>
       ) : (
-        <path d="M -2.8 3 L 0 6.2 L 2.8 3" fill="#f5f0e8" opacity={0.92} />
+        <path d="M -2.8 2 L 0 5.2 L 2.8 2" fill="#f5f0e8" opacity={0.92} />
       )}
 
-      {/* Arms by activity */}
+      {/* Desk in FRONT of lap — person sits behind it */}
+      {seated && phase !== "meeting" && (
+        <g>
+          <path
+            d="M -22 18 L 22 16 L 20 30 L -20 32 Z"
+            fill="#6b5340"
+            stroke="#3d3228"
+            strokeWidth={1.1}
+          />
+          <path d="M -20 32 L 20 30 L 20 38 L -20 40 Z" fill="#4a3a2c" />
+          <rect x={-10} y={4} width={20} height={13} rx={1.5} fill="#0f172a" stroke="#7eb8d4" strokeWidth={1.2} />
+          <rect
+            x={-8}
+            y={6}
+            width={16}
+            height={8}
+            fill={working ? "#7eb8d4" : "#94a3b8"}
+            opacity={working ? 0.5 : 0.28}
+          />
+          <rect x={-3} y={17} width={6} height={3} fill="#334155" />
+        </g>
+      )}
+
+      {/* Arms over desk */}
       {working ? (
         <g>
-          <path d="M -8 7 Q -13 14 -5 22" fill="none" stroke={skin} strokeWidth={3.4} strokeLinecap="round" />
-          <path d="M 8 7 Q 13 14 5 22" fill="none" stroke={skin} strokeWidth={3.4} strokeLinecap="round" />
+          <path d="M -8 6 Q -14 12 -6 18" fill="none" stroke={skin} strokeWidth={3.4} strokeLinecap="round" />
+          <path d="M 8 6 Q 14 12 6 18" fill="none" stroke={skin} strokeWidth={3.4} strokeLinecap="round" />
         </g>
       ) : isTalking ? (
         <g>
-          <path d="M -8 7 Q -14 2 -10 -4" fill="none" stroke={skin} strokeWidth={3.4} strokeLinecap="round" />
-          <path d="M 8 7 Q 12 12 6 18" fill="none" stroke={skin} strokeWidth={3.4} strokeLinecap="round" />
+          <path d="M -8 6 Q -14 1 -10 -5" fill="none" stroke={skin} strokeWidth={3.4} strokeLinecap="round" />
+          <path d="M 8 6 Q 12 12 6 17" fill="none" stroke={skin} strokeWidth={3.4} strokeLinecap="round" />
         </g>
       ) : phase === "break" ? (
         <g>
-          <path d="M -8 7 Q -11 16 -8 26" fill="none" stroke={skin} strokeWidth={3.4} strokeLinecap="round" />
-          <path d="M 8 7 Q 4 12 2 8" fill="none" stroke={skin} strokeWidth={3.4} strokeLinecap="round" />
-          <rect x={0.5} y={4} width={5} height={7} rx={1} fill="#fff" stroke="#94a3b8" />
+          <path d="M -8 6 Q -11 14 -8 22" fill="none" stroke={skin} strokeWidth={3.4} strokeLinecap="round" />
+          <path d="M 8 6 Q 4 11 2 7" fill="none" stroke={skin} strokeWidth={3.4} strokeLinecap="round" />
+          <rect x={0.5} y={3} width={5} height={7} rx={1} fill="#fff" stroke="#94a3b8" />
+        </g>
+      ) : seated ? (
+        <g>
+          <path d="M -8 6 Q -11 12 -7 17" fill="none" stroke={skin} strokeWidth={3.4} strokeLinecap="round" />
+          <path d="M 8 6 Q 11 12 7 17" fill="none" stroke={skin} strokeWidth={3.4} strokeLinecap="round" />
         </g>
       ) : (
-        // Idle calm — hands resting
         <g>
           <path d="M -8 7 Q -10 14 -6 20" fill="none" stroke={skin} strokeWidth={3.4} strokeLinecap="round" />
           <path d="M 8 7 Q 10 14 6 20" fill="none" stroke={skin} strokeWidth={3.4} strokeLinecap="round" />
