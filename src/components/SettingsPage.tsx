@@ -28,6 +28,7 @@ type SettingsPayload = {
   modelOverride: string;
   baseUrl: string;
   baseUrlOverride: string;
+  dbWarning?: string | null;
   secretsDashboard: string;
 };
 
@@ -210,6 +211,11 @@ export default function SettingsPage() {
         <p className="text-xs text-[var(--muted)]">
           تظهر مموّهة فقط. تُستخدم تلقائياً مع مفاتيح الاستضافة عند التنفيذ والمحادثة.
         </p>
+        {data?.dbWarning && (
+          <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+            مفاتيح قاعدة البيانات غير متاحة الآن: {data.dbWarning}
+          </p>
+        )}
 
         <ul className="space-y-2">
           {(data?.dbKeys || []).length === 0 && (

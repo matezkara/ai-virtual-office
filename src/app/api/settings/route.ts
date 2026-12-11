@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { privateNoStore, requireOwner } from "@/lib/auth";
+import { privateNoStore, requireOwner, requireOwnerIdentity } from "@/lib/auth";
 import {
   deleteAiKey,
   envAiKeySlots,
@@ -14,14 +14,25 @@ import { cleanAiSecret, DEFAULT_AI_MODEL } from "@/lib/ai";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  const identity = await requireOwner(request);
+  const identity = await requireOwnerIdentity(request);
   if (identity instanceof Response) return identity;
 
-  const [keys, modelOverride, baseOverride] = await Promise.all([
-    listMaskedAiKeys(),
-    getAiModelOverride(),
-    getAiBaseOverride(),
-  ]);
+  let keys: Awaited<ReturnType<typeof listMaskedAiKeys>> = [];
+  let modelOverride: string | null = null;
+  let baseOverride: string | null = null;
+  let dbWarning: string | null = null;
+  try {
+    [keys, modelOverride, baseOverride] = await Promise.all([
+      listMaskedAiKeys(),
+      getAiModelOverride(),
+      getAiBaseOverride(),
+    ]);
+  } catch (e) {
+    dbWarning =
+      e instanceof Error
+        ? e.message.slice(0, 160)
+        : "قاعدة البيانات غير جاهزة لمفاتيح إضافية";
+  }
 
   return NextResponse.json(
     {
@@ -31,6 +42,7 @@ export async function GET(request: NextRequest) {
       modelOverride: modelOverride || "",
       baseUrl: baseOverride || cleanAiSecret(process.env.AI_BASE_URL) || "",
       baseUrlOverride: baseOverride || "",
+      dbWarning,
       secretsDashboard: "https://cursor.com/dashboard/apps/security/secrets",
     },
     { headers: privateNoStore }
