@@ -27,11 +27,9 @@ export async function GET(request: NextRequest) {
       getAiModelOverride(),
       getAiBaseOverride(),
     ]);
-  } catch (e) {
+  } catch {
     dbWarning =
-      e instanceof Error
-        ? e.message.slice(0, 160)
-        : "قاعدة البيانات غير جاهزة لمفاتيح إضافية";
+      "قاعدة البيانات غير جاهزة حالياً — مفاتيح الاستضافة تظهر أعلاه؛ أضف المفاتيح الإضافية بعد جاهزية Postgres.";
   }
 
   return NextResponse.json(
