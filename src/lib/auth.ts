@@ -102,7 +102,15 @@ export function ownerSecretsConfigured(): boolean {
 export function isOwner(identity: OwnerIdentity): boolean {
   if (identity.kind === "password") return true;
 
-  if (identity.simulated) return true;
+  // Local identity.dev only — never treat simulated as owner on a real host.
+  if (identity.simulated) {
+    const onHost =
+      Boolean(process.env.CURSOR_APP_ID?.trim()) ||
+      process.env.VERCEL === "1" ||
+      process.env.NODE_ENV === "production";
+    if (onHost) return false;
+    return true;
+  }
 
   if (identity.appVisibility === "team") {
     const admin = requireTeamRole(identity, ["admin"]);
