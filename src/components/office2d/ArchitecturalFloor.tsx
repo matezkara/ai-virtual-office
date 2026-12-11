@@ -113,24 +113,23 @@ function desksForRoom(r: RoomDef, color: string) {
   const nodes: ReactNode[] = [];
   for (const [name, desk] of Object.entries(PLAN_DESKS)) {
     if (Math.abs(desk.x - r.x) > hw || Math.abs(desk.z - r.z) > hd) continue;
-    // Desk slab in front of the seated person (slightly north = lower z)
-    const p = toSvg({ x: desk.x, z: desk.z - 0.35 });
+    // Desk in front of avatar (south = higher z → lower on screen, visible before body)
+    const p = toSvg({ x: desk.x, z: desk.z + 0.55 });
     nodes.push(
       <g key={name}>
         <path
-          d={`M ${p.x - 16} ${p.y} L ${p.x + 16} ${p.y - 2} L ${p.x + 14} ${p.y + 11} L ${p.x - 14} ${p.y + 13} Z`}
+          d={`M ${p.x - 18} ${p.y - 2} L ${p.x + 18} ${p.y - 4} L ${p.x + 16} ${p.y + 10} L ${p.x - 16} ${p.y + 12} Z`}
           fill="#6b5340"
           stroke="#3d3228"
-          strokeWidth={1}
+          strokeWidth={1.2}
         />
         <path
-          d={`M ${p.x - 14} ${p.y + 13} L ${p.x + 14} ${p.y + 11} L ${p.x + 14} ${p.y + 18} L ${p.x - 14} ${p.y + 20} Z`}
+          d={`M ${p.x - 16} ${p.y + 12} L ${p.x + 16} ${p.y + 10} L ${p.x + 16} ${p.y + 18} L ${p.x - 16} ${p.y + 20} Z`}
           fill="#4a3a2c"
         />
-        <rect x={p.x - 7} y={p.y - 8} width={14} height={10} rx={1.2} fill="#0f172a" stroke="#7eb8d4" strokeWidth={1} />
-        <rect x={p.x - 5} y={p.y - 6} width={10} height={6} fill="#7eb8d4" opacity={0.4} />
-        <rect x={p.x - 2} y={p.y + 2} width={4} height={3} fill="#334155" />
-        <ellipse cx={p.x} cy={p.y + 22} rx={7} ry={3.5} fill={color} opacity={0.2} />
+        <rect x={p.x - 8} y={p.y - 10} width={16} height={11} rx={1.2} fill="#0f172a" stroke="#7eb8d4" strokeWidth={1.1} />
+        <rect x={p.x - 6} y={p.y - 8} width={12} height={7} fill="#7eb8d4" opacity={0.42} />
+        <rect x={p.x - 2.5} y={p.y + 1} width={5} height={3} fill="#334155" />
       </g>
     );
   }
@@ -331,7 +330,7 @@ export default function ArchitecturalFloor({ children, showLegend = true, classN
 
   const corridorL = toSvg({ x: -22, z: CORRIDOR_Z });
   const corridorR = toSvg({ x: 25, z: CORRIDOR_Z });
-  const lobby = toSvg({ x: 0, z: -19.5 });
+  const lobby = toSvg({ x: 0, z: -18.2 });
 
   return (
     <div className={`relative h-full min-h-[700px] w-full overflow-hidden ${className || ""}`}>

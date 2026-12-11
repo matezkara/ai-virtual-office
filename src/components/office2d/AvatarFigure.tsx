@@ -115,6 +115,28 @@ export default function AvatarFigure({
         </g>
       )}
 
+      {/* Desk + monitor in front of seated worker (drawn with person so it stays visible) */}
+      {seated && phase !== "meeting" && (
+        <g>
+          <path
+            d="M -20 26 L 20 24 L 18 36 L -18 38 Z"
+            fill="#6b5340"
+            stroke="#3d3228"
+            strokeWidth={1}
+          />
+          <path d="M -18 38 L 18 36 L 18 42 L -18 44 Z" fill="#4a3a2c" />
+          <rect x={-9} y={12} width={18} height={12} rx={1.5} fill="#0f172a" stroke="#7eb8d4" strokeWidth={1.1} />
+          <rect
+            x={-7}
+            y={14}
+            width={14}
+            height={7}
+            fill={working ? "#7eb8d4" : "#94a3b8"}
+            opacity={working ? 0.45 : 0.22}
+          />
+        </g>
+      )}
+
       {/* Legs */}
       {seated ? (
         <g>
