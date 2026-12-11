@@ -142,18 +142,13 @@ export async function requireAuth(
 }
 
 /**
- * Mutations + paid AI: password session, team admin, or APP_OWNER_* match.
- * Does not treat every Cursor invitee as the owner.
+ * Owner identity without requiring Postgres (e.g. settings that still show env slots).
  */
-export async function requireOwner(
+export async function requireOwnerIdentity(
   request: Request
 ): Promise<OwnerIdentity | Response> {
   const passwordOwner = passwordOwnerFromRequest(request);
-  if (passwordOwner) {
-    const dbError = await readyDb();
-    if (dbError) return dbError;
-    return passwordOwner;
-  }
+  if (passwordOwner) return passwordOwner;
 
   const identity = await requireIdentity(request);
   if (identity instanceof Response) {
@@ -166,9 +161,6 @@ export async function requireOwner(
     );
   }
 
-  const dbError = await readyDb();
-  if (dbError) return dbError;
-
   if (!isOwner(identity)) {
     return forbidden(
       ownerSecretsConfigured()
@@ -177,6 +169,21 @@ export async function requireOwner(
     );
   }
 
+  return identity;
+}
+
+/**
+ * Mutations + paid AI: password session, team admin, or APP_OWNER_* match.
+ * Does not treat every Cursor invitee as the owner.
+ */
+export async function requireOwner(
+  request: Request
+): Promise<OwnerIdentity | Response> {
+  const identity = await requireOwnerIdentity(request);
+  if (identity instanceof Response) return identity;
+
+  const dbError = await readyDb();
+  if (dbError) return dbError;
   return identity;
 }
 

@@ -12,10 +12,12 @@ import {
   Megaphone,
   Play,
   RefreshCw,
+  Settings,
   Shield,
   Users,
   Workflow,
 } from "lucide-react";
+import Link from "next/link";
 import type { AgentDTO, OfficeRole, OfficeState, TaskDTO } from "@/lib/types";
 import {
   canDo,
@@ -456,6 +458,9 @@ export default function OfficeApp() {
           <button type="button" className="btn-ghost" onClick={() => void refresh()}>
             <RefreshCw className="h-4 w-4" /> تحديث
           </button>
+          <Link href="/settings" className="btn-ghost">
+            <Settings className="h-4 w-4" /> إعدادات
+          </Link>
           {authMode === "password" && (
             <button type="button" className="btn-ghost" onClick={() => void logout()}>
               <LogOut className="h-4 w-4" /> خروج

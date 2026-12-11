@@ -112,3 +112,12 @@ model ReceptionRequest {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 }
+
+/// Owner-managed settings (extra AI keys, model overrides). Never expose raw values to clients.
+model AppSetting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  label     String?
+  updatedAt DateTime @updatedAt
+}
