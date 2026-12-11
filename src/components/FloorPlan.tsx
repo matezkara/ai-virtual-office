@@ -5,7 +5,7 @@ import type { AgentDTO, DepartmentDTO } from "@/lib/types";
 import { Crown } from "lucide-react";
 import ArchitecturalFloor, { toSvg } from "./office2d/ArchitecturalFloor";
 import AvatarFigure from "./office2d/AvatarFigure";
-import { FEATURED_CODES } from "./office2d/planGeometry";
+import { FEATURED_CODES, wallLiftFor } from "./office2d/planGeometry";
 import { deskFor } from "./office2d/layout";
 
 type Props = {
@@ -25,7 +25,7 @@ export default function FloorPlan({ departments, agents, selectedId, onSelect }:
   );
 
   return (
-    <div className="flex h-full min-h-[520px] flex-col gap-2">
+    <div className="flex h-full min-h-[700px] flex-col gap-2">
       <div className="flex flex-wrap gap-2 px-1">
         {featured.map((d) => {
           const count = agents.filter(
@@ -47,24 +47,34 @@ export default function FloorPlan({ departments, agents, selectedId, onSelect }:
         })}
       </div>
 
-      <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl border border-[var(--line)] bg-[#8f9ba6]">
+      <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl border border-[var(--line)] bg-[#9aa8b4]">
         <ArchitecturalFloor showLegend>
           {agents.map((a) => {
             const pos = deskFor(a.name);
             const { x, y } = toSvg(pos);
+            const lift = wallLiftFor(pos);
             return (
               <g
                 key={a.id}
-                transform={`translate(${x}, ${y})`}
+                transform={`translate(${x}, ${y - lift})`}
                 style={{ cursor: "pointer" }}
                 onClick={() => onSelect(a.id)}
               >
                 <AvatarFigure
                   gender={a.gender}
                   status={a.status}
-                  phase={a.status === "BUSY" ? "desk" : a.status === "TRAINING" ? "training" : "desk"}
+                  phase={
+                    a.status === "BUSY"
+                      ? "desk"
+                      : a.status === "TRAINING"
+                        ? "training"
+                        : a.status === "PENDING_APPROVAL"
+                          ? "pending"
+                          : "idle"
+                  }
                   level={a.level}
                   selected={a.id === selectedId}
+                  talking={a.id === selectedId}
                   name={a.name}
                   deptColor={a.department?.color || undefined}
                   role={a.role}

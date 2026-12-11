@@ -115,6 +115,11 @@ export function toTaskDTO(
     approvalNote: string | null;
     pipelineId: string | null;
     stage: string | null;
+    progressPercent?: number | null;
+    progressLabel?: string | null;
+    etaSeconds?: number | null;
+    startedAt?: Date | null;
+    completedAt?: Date | null;
     createdAt: Date;
     updatedAt: Date;
     assignedTo?: Parameters<typeof toAgentDTO>[0] | null;
@@ -133,6 +138,11 @@ export function toTaskDTO(
     approvalNote: includeSecrets ? t.approvalNote : null,
     pipelineId: t.pipelineId,
     stage: t.stage,
+    progressPercent: t.progressPercent ?? 0,
+    progressLabel: t.progressLabel ?? null,
+    etaSeconds: t.etaSeconds ?? null,
+    startedAt: t.startedAt ? t.startedAt.toISOString() : null,
+    completedAt: t.completedAt ? t.completedAt.toISOString() : null,
     createdAt: t.createdAt.toISOString(),
     updatedAt: t.updatedAt.toISOString(),
     assignedTo: t.assignedTo ? toAgentDTO(t.assignedTo, opts) : null,

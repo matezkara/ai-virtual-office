@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { AgentDTO, TaskDTO } from "@/lib/types";
 import AvatarFigure from "./AvatarFigure";
 import ArchitecturalFloor, { toSvg } from "./ArchitecturalFloor";
+import { wallLiftFor } from "./planGeometry";
 import {
   MEETING_SEATS,
   RECEPTION,
@@ -46,11 +47,7 @@ function targetFor(
     return { x: desk.x, z: desk.z + 0.45 };
   }
   if (phase === "break") return loungeFor(agent.id);
-  // Off-shift: stay at own desk (idle clothing) — avoid corridor pile-ups
-  if (phase === "idle") {
-    const desk = deskFor(agent.name);
-    return { x: desk.x, z: desk.z + 0.15 };
-  }
+  // Idle (on or off shift) and working: sit at own desk — no corridor packing
   return deskFor(agent.name);
 }
 
@@ -167,7 +164,7 @@ export default function Office2DView({
   const hour = new Date(nowMs).getHours();
 
   return (
-    <div className="relative h-full min-h-[560px] w-full overflow-hidden rounded-2xl border border-white/10 shadow-[0_20px_60px_rgba(0,0,0,0.35)]">
+    <div className="relative h-full min-h-[700px] w-full overflow-hidden rounded-2xl border border-white/10 shadow-[0_20px_60px_rgba(0,0,0,0.35)]">
       {liveActive && (
         <div className="absolute inset-x-0 top-0 z-10 bg-blue-600/90 px-3 py-1.5 text-center text-sm font-bold text-white">
           اجتماع مباشر — المختصون في غرفة الاجتماعات
@@ -177,10 +174,11 @@ export default function Office2DView({
         داخل المكتب · {String(hour).padStart(2, "0")}:00
       </div>
 
-      <ArchitecturalFloor showLegend className="bg-[#7f8c98]">
+      <ArchitecturalFloor showLegend className="bg-[#9aa8b4]">
         {agents.map((a) => {
           const pos = positions.current[a.id] || deskFor(a.name);
           const { x, y } = toSvg(pos);
+          const lift = wallLiftFor(pos);
           const selected = a.id === selectedId;
           const phase = agentPhase(
             a.status,
@@ -194,7 +192,7 @@ export default function Office2DView({
           return (
             <g
               key={a.id}
-              transform={`translate(${x}, ${y})`}
+              transform={`translate(${x}, ${y - lift})`}
               style={{ cursor: "pointer" }}
               onClick={() => onSelect(a.id)}
             >
@@ -204,6 +202,7 @@ export default function Office2DView({
                 phase={phase}
                 level={a.level}
                 selected={selected}
+                talking={selected}
                 name={a.name}
                 deptColor={a.department?.color || undefined}
                 role={a.role}

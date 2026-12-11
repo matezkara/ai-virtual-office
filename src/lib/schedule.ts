@@ -39,9 +39,10 @@ export function motionPhase(opts: {
 
   if (!onDuty) return "idle";
   if (onBreak(opts.nowMs, opts.agentId)) return "break";
+  // Working pose only when actually assigned / marked BUSY
   if (opts.status === "BUSY" || opts.hasOpenTask) return "desk";
-  // On shift, idle at desk (working calmly) — not endless walking
-  return "desk";
+  // On shift with nothing to do — calm idle at own desk (not typing/talking)
+  return "idle";
 }
 
 function hashId(id: string): number {

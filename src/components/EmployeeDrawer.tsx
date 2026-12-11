@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Mic, MicOff, Phone, PhoneOff, Send, Volume2, X } from "lucide-react";
-import type { AgentDTO, MessageDTO } from "@/lib/types";
+import type { AgentDTO, MessageDTO, TaskDTO } from "@/lib/types";
 import { levelLabel } from "@/lib/schedule";
 import { loadLocalChat, mergeChat, saveLocalChat } from "@/lib/chatStore";
 import {
@@ -12,12 +12,35 @@ import {
   stopSpeaking,
   warmVoices,
 } from "@/lib/voice";
+import TaskProgressBar, {
+  DEFAULT_TASK_ETA_SEC,
+  finishTaskProgress,
+  makeTaskProgress,
+  type TaskProgressState,
+} from "./TaskProgress";
 
 type Props = {
   agent: AgentDTO | null;
+  /** In-progress task from shared Postgres — restores % / start / ETA on other devices */
+  activeTask?: TaskDTO | null;
   onClose: () => void;
   onTaskDone?: () => void;
 };
+
+function progressFromTask(task: TaskDTO): TaskProgressState | null {
+  if (!task.startedAt) return null;
+  const done =
+    task.status === "COMPLETED" ||
+    task.status === "AWAITING_CEO_APPROVAL" ||
+    task.progressPercent >= 100;
+  return {
+    active: !done && task.status === "IN_PROGRESS",
+    percent: Math.max(0, Math.min(100, task.progressPercent || (done ? 100 : 5))),
+    label: task.progressLabel || (done ? "اكتملت المهمة" : "جاري التنفيذ…"),
+    etaSeconds: task.etaSeconds ?? DEFAULT_TASK_ETA_SEC,
+    startedAt: new Date(task.startedAt).getTime(),
+  };
+}
 
 function systemNote(agentId: string, content: string): MessageDTO {
   return {
@@ -29,12 +52,18 @@ function systemNote(agentId: string, content: string): MessageDTO {
   };
 }
 
-export default function EmployeeDrawer({ agent, onClose, onTaskDone }: Props) {
+export default function EmployeeDrawer({
+  agent,
+  activeTask = null,
+  onClose,
+  onTaskDone,
+}: Props) {
   const [tab, setTab] = useState<"chat" | "profile">("chat");
   const [messages, setMessages] = useState<MessageDTO[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [taskBusy, setTaskBusy] = useState(false);
+  const [taskProgress, setTaskProgress] = useState<TaskProgressState | null>(null);
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [tts, setTts] = useState(true);
@@ -54,42 +83,98 @@ export default function EmployeeDrawer({ agent, onClose, onTaskDone }: Props) {
   async function runQuickTask() {
     if (!agent || taskBusy || agent.status === "PENDING_APPROVAL") return;
     setTaskBusy(true);
+    const progress = makeTaskProgress(DEFAULT_TASK_ETA_SEC);
+    setTaskProgress(progress);
+    const tick = window.setInterval(() => {
+      setTaskProgress((p) => (p && p.active ? { ...p, startedAt: p.startedAt } : p));
+    }, 400);
     try {
-      const res = await fetch("/api/tasks", {
+      // 1) Create task fast so UI can show id/progress even if AI is slow.
+      const createRes = await fetch("/api/tasks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: "assign_and_run",
           title: `مهمة سريعة — ${agent.name}`,
           description: `بصفتك ${agent.role}، أنجز مخرجاً عملياً قصيراً لليوم وافتحه للمراجعة.`,
           assignedToId: agent.id,
+          run: false,
+          status: "IN_PROGRESS",
         }),
       });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) {
+      const created = await createRes.json().catch(() => null);
+      if (!createRes.ok || !created?.id) {
         setMessages((m) => [
           ...m,
           systemNote(
             agent.id,
-            typeof data?.error === "string" ? data.error : "فشل تنفيذ المهمة"
+            typeof created?.error === "string" ? created.error : "فشل إنشاء المهمة"
+          ),
+        ]);
+        return;
+      }
+      setMessages((m) => {
+        const next = [
+          ...m,
+          systemNote(
+            agent.id,
+            `بدء التنفيذ · متوقع ≈ ${DEFAULT_TASK_ETA_SEC} ثانية · ${new Date(
+              Date.now() + DEFAULT_TASK_ETA_SEC * 1000
+            ).toLocaleTimeString("ar")}`
+          ),
+        ];
+        saveLocalChat(agent.id, next, agent.name);
+        return next;
+      });
+
+      // 2) Run AI work with client abort so we never hang forever on Live 502.
+      const ac = new AbortController();
+      const kill = window.setTimeout(() => ac.abort(), 55_000);
+      let data: Record<string, unknown> | null = null;
+      let res: Response | null = null;
+      try {
+        res = await fetch("/api/tasks", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "run", taskId: created.id }),
+          signal: ac.signal,
+        });
+        data = await res.json().catch(() => null);
+      } finally {
+        clearTimeout(kill);
+      }
+
+      if (!res || !res.ok) {
+        const status = res?.status;
+        setMessages((m) => [
+          ...m,
+          systemNote(
+            agent.id,
+            typeof data?.error === "string"
+              ? String(data.error)
+              : status === 502 || status === 504
+                ? "انتهت مهلة الخادم (502) أثناء التنفيذ — أعد المحاولة. تقدّم المهمة محفوظ."
+                : "فشل تنفيذ المهمة"
           ),
         ]);
         return;
       }
       if (typeof data?.deliverable === "string") {
-        setMessages((m) => [
-          ...m,
-          {
-            id: `task-${Date.now()}`,
-            agentId: agent.id,
-            sender: "AGENT",
-            content: `مخرجات المهمة:\n${data.deliverable}`,
-            createdAt: new Date().toISOString(),
-          },
-        ]);
+        setMessages((m) => {
+          const next = mergeChat(m, [
+            {
+              id: `task-${Date.now()}`,
+              agentId: agent.id,
+              sender: "AGENT" as const,
+              content: `مخرجات المهمة (${100}%):\n${data.deliverable}`,
+              createdAt: new Date().toISOString(),
+            },
+          ]);
+          saveLocalChat(agent.id, next, agent.name);
+          return next;
+        });
         setTab("chat");
         if (ttsRef.current) {
-          speakAsAgent(data.deliverable, {
+          speakAsAgent(String(data.deliverable), {
             agentId: agent.id,
             name: agent.name,
             gender: agent.gender,
@@ -99,12 +184,21 @@ export default function EmployeeDrawer({ agent, onClose, onTaskDone }: Props) {
         }
       }
       onTaskDone?.();
-    } catch {
+    } catch (e) {
+      const aborted = e instanceof DOMException && e.name === "AbortError";
       setMessages((m) => [
         ...m,
-        systemNote(agent.id, "تعذر تنفيذ المهمة — أعد المحاولة"),
+        systemNote(
+          agent.id,
+          aborted
+            ? "انتهت مهلة التنفيذ — أعد المحاولة. الرسالة والتقدّم محفوظان محلياً."
+            : "تعذر تنفيذ المهمة — أعد المحاولة"
+        ),
       ]);
     } finally {
+      clearInterval(tick);
+      setTaskProgress((p) => finishTaskProgress(p));
+      window.setTimeout(() => setTaskProgress(null), 1600);
       setTaskBusy(false);
     }
   }
@@ -118,6 +212,13 @@ export default function EmployeeDrawer({ agent, onClose, onTaskDone }: Props) {
     warmVoices();
   }, []);
 
+  // Restore shared server progress when opening from another device.
+  useEffect(() => {
+    if (!activeTask || taskBusy) return;
+    const fromServer = progressFromTask(activeTask);
+    if (fromServer) setTaskProgress(fromServer);
+  }, [activeTask, taskBusy]);
+
   useEffect(() => {
     if (!agentId) return;
     let cancelled = false;
@@ -125,14 +226,17 @@ export default function EmployeeDrawer({ agent, onClose, onTaskDone }: Props) {
     setMicError(null);
     stopSpeaking();
     setSpeaking(false);
-    const local = loadLocalChat(agentId);
+    const name = agentRef.current?.name || null;
+    const local = loadLocalChat(agentId, name);
     setMessages(local);
+    if (local.length) saveLocalChat(agentId, local, name);
 
     fetch(`/api/agents/${agentId}/chat`)
       .then(async (r) => {
         const d = await r.json().catch(() => null);
         if (cancelled) return;
         if (!r.ok) {
+          // Keep local history on Live DB churn / 401 flashes.
           if (local.length === 0) {
             const err =
               typeof d?.error === "string"
@@ -145,7 +249,7 @@ export default function EmployeeDrawer({ agent, onClose, onTaskDone }: Props) {
         const server = Array.isArray(d) ? d : d?.messages || [];
         const merged = mergeChat(local, server);
         setMessages(merged);
-        saveLocalChat(agentId, merged);
+        saveLocalChat(agentId, merged, name);
       })
       .catch(() => {
         if (!cancelled && local.length === 0) {
@@ -179,7 +283,7 @@ export default function EmployeeDrawer({ agent, onClose, onTaskDone }: Props) {
 
   useEffect(() => {
     if (!agentId || messages.length === 0) return;
-    saveLocalChat(agentId, messages);
+    saveLocalChat(agentId, messages, agentRef.current?.name);
   }, [agentId, messages]);
 
   function speakReply(content: string, current: AgentDTO) {
@@ -204,25 +308,30 @@ export default function EmployeeDrawer({ agent, onClose, onTaskDone }: Props) {
     if (!current || !text.trim() || loading) return;
     setLoading(true);
     setMicError(null);
-    const content = text.trim();
+    const content = text.trim().slice(0, 4000);
     setInput("");
-    setMessages((m) => [
-      ...m,
-      {
-        id: `tmp-${Date.now()}`,
-        agentId: current.id,
-        sender: "CEO",
-        content,
-        createdAt: new Date().toISOString(),
-      },
-    ]);
+    const ceoMsg: MessageDTO = {
+      id: `tmp-${Date.now()}`,
+      agentId: current.id,
+      sender: "CEO",
+      content,
+      createdAt: new Date().toISOString(),
+    };
+    setMessages((m) => {
+      const next = [...m, ceoMsg];
+      // Persist immediately — survive refresh / 502 mid-flight.
+      saveLocalChat(current.id, next, current.name);
+      return next;
+    });
+
+    const ac = new AbortController();
+    const kill = window.setTimeout(() => ac.abort(), 40_000);
     try {
       const res = await fetch(`/api/agents/${current.id}/chat`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ content }),
+        signal: ac.signal,
       });
       const data = await res.json().catch(() => null);
       if (data?.content && typeof data.content === "string") {
@@ -235,7 +344,7 @@ export default function EmployeeDrawer({ agent, onClose, onTaskDone }: Props) {
         };
         setMessages((m) => {
           const next = mergeChat(m, [agentReply]);
-          saveLocalChat(current.id, next);
+          saveLocalChat(current.id, next, current.name);
           return next;
         });
         speakReply(data.content, current);
@@ -245,7 +354,7 @@ export default function EmployeeDrawer({ agent, onClose, onTaskDone }: Props) {
             if (!Array.isArray(d)) return;
             setMessages((m) => {
               const next = mergeChat(m, d);
-              saveLocalChat(current.id, next);
+              saveLocalChat(current.id, next, current.name);
               return next;
             });
           })
@@ -255,19 +364,36 @@ export default function EmployeeDrawer({ agent, onClose, onTaskDone }: Props) {
       const err =
         typeof data?.error === "string"
           ? data.error
-          : res.ok
-            ? "لم يصل رد من الموظف — أعد المحاولة"
-            : `فشل الإرسال (${res.status})`;
-      setMessages((m) => [...m, systemNote(current.id, err)]);
+          : res.status === 502 || res.status === 504
+            ? "فشل الإرسال (502) — مهلة الخادم. رسالتك محفوظة محلياً؛ أعد المحاولة."
+            : res.ok
+              ? "لم يصل رد من الموظف — أعد المحاولة"
+              : `فشل الإرسال (${res.status})`;
+      setMessages((m) => {
+        const next = [...m, systemNote(current.id, err)];
+        saveLocalChat(current.id, next, current.name);
+        return next;
+      });
       if (voiceCallRef.current) {
         window.setTimeout(() => startListening(true), 500);
       }
-    } catch {
-      setMessages((m) => [
-        ...m,
-        systemNote(current.id, "تعذر الاتصال بالخادم — تحقق من الشبكة وأعد المحاولة"),
-      ]);
+    } catch (e) {
+      const aborted = e instanceof DOMException && e.name === "AbortError";
+      setMessages((m) => {
+        const next = [
+          ...m,
+          systemNote(
+            current.id,
+            aborted
+              ? "انتهت مهلة الإرسال — رسالتك محفوظة. أعد المحاولة."
+              : "تعذر الاتصال بالخادم — تحقق من الشبكة وأعد المحاولة"
+          ),
+        ];
+        saveLocalChat(current.id, next, current.name);
+        return next;
+      });
     } finally {
+      clearTimeout(kill);
       setLoading(false);
     }
   }
@@ -443,6 +569,9 @@ export default function EmployeeDrawer({ agent, onClose, onTaskDone }: Props) {
               <div className="border-b border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
                 مفتاح AI غير ظاهر على الخادم — الردود التجريبية فقط حتى تُربط أسرار AI_* ويُعاد النشر.
               </div>
+            )}
+            {taskProgress && (
+              <TaskProgressBar progress={taskProgress} agentName={agent.name} />
             )}
             <div className="flex gap-2 border-b border-[var(--line)] px-3 py-2">
               <button

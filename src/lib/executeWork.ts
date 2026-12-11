@@ -101,9 +101,18 @@ export async function executeTask(
     });
   }
 
+  const DEFAULT_ETA = 28;
+  const startedAt = new Date();
   await prisma.task.updateMany({
     where: { id: task.id },
-    data: { status: "IN_PROGRESS" },
+    data: {
+      status: "IN_PROGRESS",
+      startedAt,
+      progressPercent: 8,
+      progressLabel: "استلام المهمة…",
+      etaSeconds: DEFAULT_ETA,
+      completedAt: null,
+    },
   });
 
   if (agentAlive) {
@@ -126,8 +135,9 @@ export async function executeTask(
   const nextStatus = needsCeo ? "AWAITING_CEO_APPROVAL" : "COMPLETED";
   const newXp = agent.xp + (needsCeo ? 8 : 15);
   const newLevel = xpForLevel(newXp);
+  const completedAt = new Date();
 
-  // After a long AI call the ephemeral DB may have been reseeded — task id gone.
+  // After a long AI call the DB may have been reseeded — task id gone.
   const stillThere = await prisma.task.findUnique({ where: { id: task.id } });
   let finalId = task.id;
 
@@ -138,6 +148,9 @@ export async function executeTask(
         status: nextStatus,
         deliverable,
         approvalNote: needsCeo ? "بانتظار موافقة المدير على المخرجات" : null,
+        progressPercent: 100,
+        progressLabel: "اكتملت المهمة",
+        completedAt,
       },
     });
   } else {
@@ -161,6 +174,11 @@ export async function executeTask(
         approvalNote: needsCeo ? "بانتظار موافقة المدير على المخرجات" : null,
         pipelineId: task.pipelineId,
         stage: task.stage,
+        startedAt,
+        completedAt,
+        progressPercent: 100,
+        progressLabel: "اكتملت المهمة",
+        etaSeconds: DEFAULT_ETA,
       },
     });
     finalId = recreated.id;
@@ -221,6 +239,10 @@ export async function assignAndRun(input: {
       status: "IN_PROGRESS",
       stage: input.stage ?? null,
       pipelineId: input.pipelineId ?? null,
+      startedAt: new Date(),
+      progressPercent: 3,
+      progressLabel: "استلام المهمة…",
+      etaSeconds: 28,
     },
   });
 

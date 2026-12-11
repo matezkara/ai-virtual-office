@@ -253,6 +253,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(result, { status: 201, headers: privateNoStore });
     }
 
+    const startNow = status === "IN_PROGRESS";
     const task = await prisma.task.create({
       data: {
         title,
@@ -260,6 +261,14 @@ export async function POST(req: NextRequest) {
         assignedToId: assignedToId || null,
         createdBy: createdBy || "CEO",
         status: status || "PENDING",
+        ...(startNow
+          ? {
+              startedAt: new Date(),
+              progressPercent: 5,
+              progressLabel: "استلام المهمة…",
+              etaSeconds: 28,
+            }
+          : {}),
       },
       include: { assignedTo: { include: { department: true } } },
     });

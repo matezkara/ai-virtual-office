@@ -84,20 +84,16 @@ function offlineReply(
   return `مرحباً، أنا ${name}. استلمت طلبك بخصوص «${short}». سأعمل عليه وفقاً لصلاحياتي وحواجز الأمان الخاصة بي، وسأوافيك بالتحديث قريباً. (${hint})`;
 }
 
+/** Keep the list short — long cascades cause Live 502 gateway timeouts. */
 function preferredModels(): string[] {
   const primary = normalizeModelId(
     cleanAiSecret(process.env.AI_MODEL) || DEFAULT_AI_MODEL
   );
-  const fallbacks = [
-    primary,
-    "gemini-3.6-flash",
-    "gemini-4-hydrogen",
-    "gemini-3.8-flash",
-    "gemini-3.5-flash-lite",
-    "gemini-3.1-flash-lite",
-    "gemini-flash-latest",
-  ];
-  return Array.from(new Set(fallbacks.map(normalizeModelId).filter(Boolean)));
+  const fallbacks = [primary, "gemini-3.6-flash", "gemini-flash-latest"];
+  return Array.from(new Set(fallbacks.map(normalizeModelId).filter(Boolean))).slice(
+    0,
+    3
+  );
 }
 
 type ChatTurn = { role: "user" | "assistant" | "system"; content: string };
@@ -126,6 +122,24 @@ function extractGeminiText(data: unknown): string | null {
     .join("")
     .trim();
   return text || null;
+}
+
+const PER_CALL_MS = 10_000;
+
+function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`timeout:${label}:${ms}ms`)), ms);
+    p.then(
+      (v) => {
+        clearTimeout(t);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(t);
+        reject(e);
+      }
+    );
+  });
 }
 
 async function callGeminiNative(
@@ -162,15 +176,24 @@ async function callGeminiNative(
 
   let res: Response;
   try {
-    res = await fetch(url, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(body),
-    });
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), PER_CALL_MS);
+    try {
+      res = await fetch(url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+        signal: ac.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
   } catch (e) {
+    const msg = e instanceof Error ? e.message : "فشل الشبكة إلى Gemini";
     return {
       ok: false,
-      detail: e instanceof Error ? e.message : "فشل الشبكة إلى Gemini",
+      detail: /abort|timeout/i.test(msg) ? `timeout ${PER_CALL_MS}ms` : msg,
+      retryModel: true,
     };
   }
 
@@ -263,6 +286,9 @@ async function callOpenAiCompat(
   }
 }
 
+/** Overall budget so the Live gateway never returns 502 before we answer. */
+const OVERALL_BUDGET_MS = 22_000;
+
 export async function chatCompletion(
   systemPrompt: string,
   userMessage: string,
@@ -272,6 +298,24 @@ export async function chatCompletion(
     return offlineReply(systemPrompt, userMessage, "missing_key");
   }
 
+  try {
+    return await withTimeout(
+      chatCompletionInner(systemPrompt, userMessage, history),
+      OVERALL_BUDGET_MS,
+      "chatCompletion"
+    );
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "timeout";
+    console.error("[ai] chatCompletion budget:", msg);
+    return offlineReply(systemPrompt, userMessage, "api_error", msg.slice(0, 120));
+  }
+}
+
+async function chatCompletionInner(
+  systemPrompt: string,
+  userMessage: string,
+  history: ChatTurn[]
+): Promise<string> {
   const models = preferredModels();
   const errors: string[] = [];
 
@@ -287,6 +331,8 @@ export async function chatCompletion(
       });
       if (native.ok) return native.text;
       errors.push(`native-qkey/${model}: ${native.detail}`);
+      // Auth failures won't fix with more models.
+      break;
     }
 
     // Retry without systemInstruction if the model rejects it.
@@ -300,18 +346,23 @@ export async function chatCompletion(
       if (native.ok) return native.text;
       errors.push(`native-inline/${model}: ${native.detail}`);
     }
-
-    if (!native.ok && /401|403|API_KEY|PERMISSION|UNAUTHENTICATED/i.test(native.detail)) {
-      break;
-    }
   }
 
-  for (const model of models) {
-    const compat = await callOpenAiCompat(systemPrompt, userMessage, history, model);
-    if (compat.ok) return compat.text;
-    errors.push(`compat/${model}: ${compat.detail}`);
-    if (compat.retryModel === false && /401|403|API_KEY|PERMISSION/i.test(compat.detail)) {
-      break;
+  // One OpenAI-compat attempt only (avoid cascading past gateway timeout).
+  const compatModel = models[0];
+  if (compatModel) {
+    try {
+      const compat = await withTimeout(
+        callOpenAiCompat(systemPrompt, userMessage, history, compatModel),
+        PER_CALL_MS,
+        `compat/${compatModel}`
+      );
+      if (compat.ok) return compat.text;
+      errors.push(`compat/${compatModel}: ${compat.detail}`);
+    } catch (e) {
+      errors.push(
+        `compat/${compatModel}: ${e instanceof Error ? e.message : "timeout"}`
+      );
     }
   }
 

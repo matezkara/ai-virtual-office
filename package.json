@@ -4,10 +4,12 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && next build",
+    "build": "prisma generate && next build && node scripts/migrate.mjs",
     "start": "next start",
     "lint": "next lint",
+    "db:migrate": "node scripts/migrate.mjs",
     "db:seed": "tsx prisma/seed.ts",
+    "hash-password": "node scripts/hash-password.mjs",
     "postinstall": "prisma generate"
   },
   "dependencies": {
@@ -20,6 +22,7 @@
     "lucide-react": "^1.86.0",
     "next": "14.2.18",
     "openai": "^7.68.0",
+    "pg": "^8.16.3",
     "postcss": "^8",
     "prisma": "^5.22.0",
     "react": "^18",
@@ -27,5 +30,8 @@
     "tailwindcss": "^3.4.1",
     "tsx": "^4.23.15",
     "typescript": "^5"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.15.5"
   }
 }
