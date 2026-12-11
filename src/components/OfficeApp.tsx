@@ -23,6 +23,13 @@ import {
   setPanelRole,
   ROLE_LABELS,
 } from "@/lib/permissions";
+import {
+  agentStatusAr,
+  currentTaskFor,
+  openTasksSorted,
+  taskStatusAr,
+  workloadLabel,
+} from "@/lib/staffView";
 import AppErrorBoundary from "./AppErrorBoundary";
 import FloorPlan from "./FloorPlan";
 import EmployeeDrawer from "./EmployeeDrawer";
@@ -176,6 +183,13 @@ export default function OfficeApp() {
         !t.deliverable
     ).length;
   }, [office]);
+  const openTasks = useMemo(
+    () => (office ? openTasksSorted(office.tasks) : []),
+    [office]
+  );
+  const busyCount = office?.agents.filter((a) => a.status === "BUSY").length ?? 0;
+  const idleCount =
+    office?.agents.filter((a) => a.status === "ACTIVE").length ?? 0;
 
   const allowHire = canDo(panelRole, "hire");
   const allowApprove = canDo(panelRole, "approve");
@@ -517,8 +531,15 @@ export default function OfficeApp() {
 
       {immersive && (
         <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--muted)]">
-          <span className="rounded-lg bg-white/5 px-2 py-1">{kpi.active} متواجد</span>
-          <span className="rounded-lg bg-white/5 px-2 py-1">{kpi.tasksOpen} مهام</span>
+          <span className="rounded-lg bg-emerald-500/15 px-2 py-1 text-emerald-200">
+            {idleCount} متاح
+          </span>
+          <span className="rounded-lg bg-amber-500/15 px-2 py-1 text-amber-200">
+            {busyCount} مشغول
+          </span>
+          <span className="rounded-lg bg-white/5 px-2 py-1">
+            {openTasks.length} مهام جارية
+          </span>
           <span className="rounded-lg bg-white/5 px-2 py-1">{kpi.awaitingCeo} بانتظارك</span>
         </div>
       )}
@@ -566,6 +587,7 @@ export default function OfficeApp() {
             <FloorPlan
               departments={office.departments}
               agents={office.agents}
+              tasks={office.tasks}
               selectedId={selectedId}
               onSelect={selectEmployee}
             />
@@ -662,6 +684,65 @@ export default function OfficeApp() {
           </div>
 
           <div className="panel p-3">
+            <h2 className="mb-2 text-sm font-bold">المهام الجارية الآن</h2>
+            <div className="max-h-56 space-y-2 overflow-y-auto">
+              {openTasks.length === 0 && (
+                <p className="text-xs text-[var(--muted)]">
+                  لا مهام مفتوحة — كلّف موظفاً أو شغّل دورة العمل.
+                </p>
+              )}
+              {openTasks.map((t) => {
+                const agent =
+                  t.assignedTo ||
+                  office.agents.find((a) => a.id === t.assignedToId) ||
+                  null;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className="w-full rounded-xl border border-[var(--line)] p-2 text-right text-xs hover:bg-white/5"
+                    onClick={() => agent && selectEmployee(agent.id)}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-sm">
+                        {agent?.name || "غير مكلّف"}
+                      </span>
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] ${
+                          t.status === "IN_PROGRESS"
+                            ? "bg-amber-500/20 text-amber-200"
+                            : t.status === "AWAITING_CEO_APPROVAL"
+                              ? "bg-teal-500/20 text-teal-200"
+                              : "bg-white/10 text-[var(--muted)]"
+                        }`}
+                      >
+                        {taskStatusAr(t.status)}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-[var(--muted)]">{t.title}</div>
+                    {(t.progressPercent > 0 || t.progressLabel) && (
+                      <div className="mt-1.5">
+                        <div className="mb-0.5 flex justify-between text-[10px] text-[var(--muted)]">
+                          <span>{t.progressLabel || "تنفيذ"}</span>
+                          <span>{Math.round(t.progressPercent)}%</span>
+                        </div>
+                        <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+                          <div
+                            className="h-full rounded-full bg-teal-400/80"
+                            style={{
+                              width: `${Math.min(100, Math.max(0, t.progressPercent))}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="panel p-3">
             <h2 className="mb-2 text-sm font-bold">نتائج العمل الأخيرة</h2>
             <div className="max-h-52 space-y-2 overflow-y-auto">
               {recentDone.length === 0 && (
@@ -685,7 +766,12 @@ export default function OfficeApp() {
           </div>
 
           <div className="panel flex-1 overflow-hidden p-3">
-            <h2 className="mb-2 text-sm font-bold">الموظفون</h2>
+            <h2 className="mb-2 flex items-center justify-between text-sm font-bold">
+              <span>الموظفون</span>
+              <span className="text-[10px] font-normal text-[var(--muted)]">
+                {busyCount} مشغول · {idleCount} متاح
+              </span>
+            </h2>
             {taskProgress && (
               <div className="mb-2 overflow-hidden rounded-xl border border-teal-500/20">
                 <TaskProgressBar
@@ -708,24 +794,47 @@ export default function OfficeApp() {
                 <Play className="h-3.5 w-3.5" /> كلّف {selected.name} ونفّذ الآن
               </button>
             )}
-            <div className="max-h-[280px] space-y-1 overflow-y-auto">
-              {office.agents.map((a: AgentDTO) => (
+            <div className="max-h-[320px] space-y-1 overflow-y-auto">
+              {[...office.agents]
+                .sort((a, b) => {
+                  const wa = currentTaskFor(a.id, office.tasks) ? 0 : 1;
+                  const wb = currentTaskFor(b.id, office.tasks) ? 0 : 1;
+                  if (wa !== wb) return wa - wb;
+                  if (a.status === "BUSY" && b.status !== "BUSY") return -1;
+                  if (b.status === "BUSY" && a.status !== "BUSY") return 1;
+                  return a.name.localeCompare(b.name, "ar");
+                })
+                .map((a: AgentDTO) => (
                 <button
                   key={a.id}
                   type="button"
                   onClick={() => selectEmployee(a.id)}
-                  className={`flex w-full items-center justify-between rounded-xl px-2 py-1.5 text-right text-sm hover:bg-white/5 ${
+                  className={`flex w-full flex-col gap-0.5 rounded-xl px-2 py-1.5 text-right text-sm hover:bg-white/5 ${
                     selectedId === a.id ? "bg-white/10" : ""
                   }`}
                 >
-                  <span>
-                    <span className="font-semibold">{a.name}</span>
-                    <span className="mr-2 text-[11px] text-[var(--muted)]">{a.role}</span>
-                    <span className="mr-1 rounded bg-amber-400/15 px-1 text-[9px] text-amber-200">
-                      L{a.level}
+                  <span className="flex w-full items-center justify-between gap-2">
+                    <span>
+                      <span className="font-semibold">{a.name}</span>
+                      <span className="mr-2 text-[11px] text-[var(--muted)]">{a.role}</span>
+                    </span>
+                    <span
+                      className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                        a.status === "BUSY"
+                          ? "bg-amber-500/20 text-amber-200"
+                          : a.status === "ACTIVE"
+                            ? "bg-emerald-500/20 text-emerald-200"
+                            : a.status === "TRAINING"
+                              ? "bg-violet-500/20 text-violet-200"
+                              : "bg-white/10 text-[var(--muted)]"
+                      }`}
+                    >
+                      {agentStatusAr(a.status)}
                     </span>
                   </span>
-                  <span className="text-[10px] text-[var(--muted)]">{a.status}</span>
+                  <span className="truncate text-[10px] text-[var(--muted)]">
+                    {workloadLabel(a, office.tasks)}
+                  </span>
                 </button>
               ))}
             </div>
