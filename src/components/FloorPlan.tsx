@@ -5,7 +5,7 @@ import type { AgentDTO, DepartmentDTO } from "@/lib/types";
 import { Crown } from "lucide-react";
 import ArchitecturalFloor, { toSvg } from "./office2d/ArchitecturalFloor";
 import AvatarFigure from "./office2d/AvatarFigure";
-import { FEATURED_CODES } from "./office2d/planGeometry";
+import { FEATURED_CODES, wallLiftFor } from "./office2d/planGeometry";
 import { deskFor } from "./office2d/layout";
 
 type Props = {
@@ -25,7 +25,7 @@ export default function FloorPlan({ departments, agents, selectedId, onSelect }:
   );
 
   return (
-    <div className="flex h-full min-h-[520px] flex-col gap-2">
+    <div className="flex h-full min-h-[700px] flex-col gap-2">
       <div className="flex flex-wrap gap-2 px-1">
         {featured.map((d) => {
           const count = agents.filter(
@@ -52,10 +52,11 @@ export default function FloorPlan({ departments, agents, selectedId, onSelect }:
           {agents.map((a) => {
             const pos = deskFor(a.name);
             const { x, y } = toSvg(pos);
+            const lift = wallLiftFor(pos);
             return (
               <g
                 key={a.id}
-                transform={`translate(${x}, ${y})`}
+                transform={`translate(${x}, ${y - lift})`}
                 style={{ cursor: "pointer" }}
                 onClick={() => onSelect(a.id)}
               >

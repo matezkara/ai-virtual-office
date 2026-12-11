@@ -20,8 +20,8 @@ function hash(s: string) {
 }
 
 /**
- * Large ¾-view illustrated person (head + shoulders + torso + arms).
- * Never a colored circle / board-game token.
+ * Semi-realistic professional (business casual).
+ * Natural adult proportions, clear uncovered face — not anime, not hooded.
  */
 export default function AvatarFigure({
   gender,
@@ -34,14 +34,21 @@ export default function AvatarFigure({
   role = "",
 }: Props) {
   const isFemale = gender === "female";
-  const variant = hash(name) % 5;
+  const variant = hash(name) % 6;
 
-  const skinsF = ["#f3c7ab", "#e8b894", "#d9a57f", "#c9926c", "#b8845c"];
-  const skinsM = ["#e8b989", "#d4a574", "#c49260", "#b88458", "#a6764c"];
-  const hairsF = ["#2a1510", "#3f1f14", "#5a2e1a", "#1a0f0c", "#4a2818"];
-  const hairsM = ["#15202e", "#1f2937", "#3b2a1a", "#0f172a", "#2c1810"];
-  const skin = (isFemale ? skinsF : skinsM)[variant];
-  const hair = (isFemale ? hairsF : hairsM)[variant];
+  const skins = isFemale
+    ? ["#f0c4a8", "#e5b38f", "#d4a07a", "#c48e68", "#b87d58", "#a86f4c"]
+    : ["#e8b989", "#d9a878", "#c99666", "#b88456", "#a87648", "#9a6a40"];
+  const shades = isFemale
+    ? ["#d9a888", "#c99670", "#b8845c", "#a87250", "#9a6644", "#8c5a3c"]
+    : ["#d0a070", "#c09060", "#b08050", "#a07048", "#90603c", "#825434"];
+  const hairs = isFemale
+    ? ["#1c1210", "#2e1a14", "#3d2418", "#4a2e1c", "#5c3a22", "#1a1412"]
+    : ["#1a1a1c", "#2a221c", "#1f2933", "#3a2a1c", "#0f1419", "#2c2418"];
+
+  const skin = skins[variant];
+  const skinShade = shades[variant];
+  const hair = hairs[variant];
 
   const isExec = /مدير|رئيس|CEO|إدارة/i.test(role);
   const isCreative = /تصميم|مونتاج|فن|Art|جرافيك/i.test(role);
@@ -50,210 +57,170 @@ export default function AvatarFigure({
   const isAnalyst = /تحليل|بيانات|معلومات/i.test(role);
 
   let shirt = deptColor;
-  if (phase === "meeting") shirt = "#2563eb";
-  else if (phase === "break") shirt = "#94a3b8";
-  else if (phase === "idle") shirt = "#64748b";
-  else if (phase === "training") shirt = "#7c6aad";
-  else if (isExec) shirt = "#1e3a5f";
-  else if (isCreative) shirt = ["#6d4c7d", "#8b5a6b", "#5a4a7a"][variant % 3];
-  else if (isLegal) shirt = "#2f5d50";
-  else if (isReception) shirt = "#8b6914";
-  else if (isAnalyst) shirt = "#3d5a6c";
+  if (phase === "meeting") shirt = "#1e4a8c";
+  else if (phase === "break") shirt = "#7a8a9a";
+  else if (phase === "idle") shirt = "#5a6a7a";
+  else if (phase === "training") shirt = "#5a4a7a";
+  else if (isExec) shirt = "#1a3555";
+  else if (isCreative) shirt = ["#5a4a6a", "#6a4a58", "#4a4a6a"][variant % 3];
+  else if (isLegal) shirt = "#2a5548";
+  else if (isReception) shirt = "#6a5520";
+  else if (isAnalyst) shirt = "#3a5568";
 
-  const pants = isExec || isLegal ? "#111827" : "#1e293b";
+  const pants = isExec || isLegal ? "#0f1720" : "#1a2430";
   const seated = phase === "desk" || phase === "meeting" || phase === "training";
   const working = phase === "desk" || phase === "training";
 
-  // Readable people without burying room labels (QA: 1.55 overcrowded)
-  const s = 1.28;
+  // Readable adults on large campus without packing rooms
+  const s = 1.22;
 
   return (
     <g transform={`scale(${s})`}>
-      <ellipse cx={0} cy={36} rx={16} ry={5} fill="#0f172a" opacity={0.35} />
+      <ellipse cx={0} cy={48} rx={12} ry={3.8} fill="#0f172a" opacity={0.26} />
 
       {selected && (
         <ellipse
           className="select-ring"
           cx={0}
           cy={10}
-          rx={26}
-          ry={34}
+          rx={18}
+          ry={38}
           fill="none"
           stroke="#c4a35a"
-          strokeWidth={2.4}
+          strokeWidth={2}
         />
       )}
 
-      {/* Chair */}
       {seated && (
         <g>
-          <path
-            d="M -14 14 L 14 12 L 13 28 L -13 30 Z"
-            fill="#4a5564"
-            stroke="#2c333c"
-            strokeWidth={0.8}
-          />
-          <path d="M -13 30 L 13 28 L 13 36 L -13 38 Z" fill="#3d4450" />
-          <path d="M -16 8 L 16 6 L 14 14 L -14 16 Z" fill="#5b6572" />
+          <path d="M -10 20 L 10 18 L 9 34 L -9 36 Z" fill="#4a5564" stroke="#2c333c" strokeWidth={0.6} />
+          <path d="M -9 36 L 9 34 L 9 40 L -9 42 Z" fill="#3d4450" />
+          <path d="M -12 12 L 12 10 L 10 20 L -10 22 Z" fill="#5b6572" />
         </g>
       )}
 
-      {/* Desk slab in front when working */}
-      {working && (
-        <g>
-          <path
-            d="M -22 22 L 22 20 L 20 32 L -20 34 Z"
-            fill="#6b5340"
-            stroke="#3d3228"
-            strokeWidth={1}
-          />
-          <path d="M -20 34 L 20 32 L 20 38 L -20 40 Z" fill="#4a3a2c" />
-          <rect
-            x={-11}
-            y={8}
-            width={22}
-            height={14}
-            rx={2}
-            fill="#0f172a"
-            stroke="#7eb8d4"
-            strokeWidth={1.3}
-          />
-          <rect x={-9} y={10} width={18} height={9} fill="#7eb8d4" opacity={0.45} />
-        </g>
-      )}
-
-      {/* Legs */}
+      {/* Legs — adult length (desk furniture lives on the floor plan) */}
       {seated ? (
         <g>
-          <path d="M -8 18 Q -10 28 -7 34" stroke={pants} strokeWidth={6.5} fill="none" strokeLinecap="round" />
-          <path d="M 8 18 Q 10 28 7 34" stroke={pants} strokeWidth={6.5} fill="none" strokeLinecap="round" />
-          <ellipse cx={-7} cy={35} rx={5.5} ry={2.4} fill="#0f172a" />
-          <ellipse cx={7} cy={35} rx={5.5} ry={2.4} fill="#0f172a" />
+          <path d="M -5 24 Q -6.5 34 -5 44" stroke={pants} strokeWidth={4.4} fill="none" strokeLinecap="round" />
+          <path d="M 5 24 Q 6.5 34 5 44" stroke={pants} strokeWidth={4.4} fill="none" strokeLinecap="round" />
+          <ellipse cx={-5} cy={45} rx={3.8} ry={1.7} fill="#1a1510" />
+          <ellipse cx={5} cy={45} rx={3.8} ry={1.7} fill="#1a1510" />
         </g>
       ) : (
         <g>
-          <path d="M -6 16 Q -7 26 -6 36" stroke={pants} strokeWidth={6.5} fill="none" strokeLinecap="round" />
-          <path d="M 6 16 Q 7 26 6 36" stroke={pants} strokeWidth={6.5} fill="none" strokeLinecap="round" />
-          <ellipse cx={-6} cy={37} rx={5.8} ry={2.5} fill="#0f172a" />
-          <ellipse cx={6} cy={37} rx={5.8} ry={2.5} fill="#0f172a" />
+          <path d="M -4 22 Q -4.2 34 -4 46" stroke={pants} strokeWidth={4.4} fill="none" strokeLinecap="round" />
+          <path d="M 4 22 Q 4.2 34 4 46" stroke={pants} strokeWidth={4.4} fill="none" strokeLinecap="round" />
+          <ellipse cx={-4} cy={47} rx={4} ry={1.8} fill="#1a1510" />
+          <ellipse cx={4} cy={47} rx={4} ry={1.8} fill="#1a1510" />
         </g>
       )}
 
-      {/* Torso / clothing — clear human silhouette */}
+      {/* Torso */}
       <path
         d={
           seated
-            ? "M -12 0 C -13 8 -13 16 -10 20 C -4 24 4 24 10 20 C 13 16 13 8 12 0 C 6 -4 0 -5 -12 0 Z"
-            : "M -11 -2 C -12 6 -12 14 -9 18 C -3 22 3 22 9 18 C 12 14 12 6 11 -2 C 5 -6 0 -7 -11 -2 Z"
+            ? "M -8 4 C -9 12 -9 20 -6.5 25 C -2.5 28 2.5 28 6.5 25 C 9 20 9 12 8 4 C 4 1 0 0 -8 4 Z"
+            : "M -7.5 2 C -8.5 10 -8.5 18 -6 23 C -2 26 2 26 6 23 C 8.5 18 8.5 10 7.5 2 C 3.5 -1 0 -2 -7.5 2 Z"
         }
         fill={shirt}
       />
-      {/* Shoulder pads / volume */}
-      <ellipse cx={-11} cy={4} rx={4.5} ry={5.5} fill={shirt} />
-      <ellipse cx={11} cy={4} rx={4.5} ry={5.5} fill={shirt} />
+      <ellipse cx={-7.5} cy={7} rx={2.8} ry={3.5} fill={shirt} />
+      <ellipse cx={7.5} cy={7} rx={2.8} ry={3.5} fill={shirt} />
 
       {isExec ? (
         <>
-          <path d="M -4 -1 L 0 5 L 4 -1" fill="none" stroke="#c4a35a" strokeWidth={1.4} />
-          <rect x={-1.5} y={8} width={3} height={8} fill="#c4a35a" opacity={0.7} />
+          <path d="M -2.5 3 L 0 8 L 2.5 3" fill="#f5f0e8" stroke="#c4a35a" strokeWidth={0.7} />
+          <rect x={-1} y={8} width={2} height={8} fill="#8b1a1a" opacity={0.85} />
         </>
       ) : (
-        <path d="M -4 -1 L 0 4 L 4 -1" fill="none" stroke="#fff" strokeWidth={1.1} opacity={0.35} />
+        <path d="M -3 3 L 0 6.5 L 3 3" fill="#f5f0e8" opacity={0.92} />
       )}
 
       {/* Arms */}
       {working ? (
         <g>
-          <path d="M -12 4 Q -20 12 -8 20" fill="none" stroke={skin} strokeWidth={5} strokeLinecap="round" />
-          <path d="M 12 4 Q 20 12 8 20" fill="none" stroke={skin} strokeWidth={5} strokeLinecap="round" />
+          <path d="M -8 7 Q -14 14 -6 24" fill="none" stroke={skin} strokeWidth={3.6} strokeLinecap="round" />
+          <path d="M 8 7 Q 14 14 6 24" fill="none" stroke={skin} strokeWidth={3.6} strokeLinecap="round" />
         </g>
       ) : phase === "meeting" ? (
         <g>
-          <path d="M -12 4 Q -20 -2 -14 -12" fill="none" stroke={skin} strokeWidth={5} strokeLinecap="round" />
-          <path d="M 12 4 Q 20 -2 14 -12" fill="none" stroke={skin} strokeWidth={5} strokeLinecap="round" />
+          <path d="M -8 7 Q -13 2 -10 -6" fill="none" stroke={skin} strokeWidth={3.6} strokeLinecap="round" />
+          <path d="M 8 7 Q 13 2 10 -6" fill="none" stroke={skin} strokeWidth={3.6} strokeLinecap="round" />
         </g>
       ) : phase === "break" ? (
         <g>
-          <path d="M -12 4 Q -16 14 -12 22" fill="none" stroke={skin} strokeWidth={5} strokeLinecap="round" />
-          <path d="M 12 4 Q 6 10 4 6" fill="none" stroke={skin} strokeWidth={5} strokeLinecap="round" />
-          <rect x={2} y={2} width={7} height={9} rx={1.5} fill="#fff" stroke="#94a3b8" />
-          <rect x={3.5} y={-1} width={4} height={3} fill="#92400e" opacity={0.85} />
+          <path d="M -8 7 Q -11 16 -8 26" fill="none" stroke={skin} strokeWidth={3.6} strokeLinecap="round" />
+          <path d="M 8 7 Q 4 12 2 8" fill="none" stroke={skin} strokeWidth={3.6} strokeLinecap="round" />
+          <rect x={0.5} y={4} width={5} height={7} rx={1} fill="#fff" stroke="#94a3b8" />
         </g>
       ) : (
         <g>
-          <path d="M -12 4 Q -15 14 -12 24" fill="none" stroke={skin} strokeWidth={5} strokeLinecap="round" />
-          <path d="M 12 4 Q 15 14 12 24" fill="none" stroke={skin} strokeWidth={5} strokeLinecap="round" />
+          <path d="M -8 7 Q -10.5 16 -8 28" fill="none" stroke={skin} strokeWidth={3.6} strokeLinecap="round" />
+          <path d="M 8 7 Q 10.5 16 8 28" fill="none" stroke={skin} strokeWidth={3.6} strokeLinecap="round" />
         </g>
       )}
 
       {/* Neck */}
-      <rect x={-3} y={-6} width={6} height={7} rx={1.5} fill={skin} />
+      <rect x={-2} y={-2} width={4} height={6} rx={1} fill={skin} />
 
-      {/* Head — large and readable */}
-      <circle cx={0} cy={-14} r={11} fill={skin} />
-      <circle cx={-10.5} cy={-14} r={2.2} fill={skin} />
-      <circle cx={10.5} cy={-14} r={2.2} fill={skin} />
+      {/* Head — natural adult ratio (~1/7 body), not anime */}
+      <ellipse cx={0} cy={-9} rx={6.6} ry={7.2} fill={skin} />
+      <ellipse cx={-3.5} cy={-7.5} rx={1.6} ry={2} fill={skinShade} opacity={0.22} />
+      <ellipse cx={3.5} cy={-7.5} rx={1.6} ry={2} fill={skinShade} opacity={0.22} />
+      <ellipse cx={-6.4} cy={-9} rx={1.4} ry={1.9} fill={skin} />
+      <ellipse cx={6.4} cy={-9} rx={1.4} ry={1.9} fill={skin} />
 
-      {/* Hair */}
+      {/* Hair on crown only — face fully open */}
       {isFemale ? (
         <g>
-          <path
-            d="M -10.5 -18 Q 0 -28 10.5 -18 Q 12 -8 10.5 -2 Q 0 -7 -10.5 -2 Q -12 -8 -10.5 -18 Z"
-            fill={hair}
-          />
-          {variant % 2 === 0 ? (
-            <>
-              <path d="M -11 -12 Q -16 4 -9 18" fill={hair} />
-              <path d="M 11 -12 Q 16 4 9 18" fill={hair} />
-            </>
-          ) : (
-            <>
-              <path d="M -11 -11 Q -15 2 -10 12" fill={hair} />
-              <path d="M 11 -11 Q 15 2 10 12" fill={hair} />
-            </>
-          )}
+          <path d="M -6 -12.5 Q 0 -19 6 -12.5 Q 6.4 -11 5.5 -10.2 Q 0 -12.5 -5.5 -10.2 Q -6.4 -11 -6 -12.5 Z" fill={hair} />
+          <path d="M -6.2 -11 Q -7.8 -4 -6.5 2" fill={hair} opacity={0.9} />
+          <path d="M 6.2 -11 Q 7.8 -4 6.5 2" fill={hair} opacity={0.9} />
+          <path d="M -4 -13.5 Q 0 -12 4 -13.5" fill="none" stroke={hair} strokeWidth={1.6} strokeLinecap="round" />
         </g>
-      ) : variant < 2 ? (
-        <path d="M -10.5 -17 Q 0 -27 10.5 -17 Q 10.5 -11 0 -12.5 Q -10.5 -11 -10.5 -17 Z" fill={hair} />
-      ) : variant === 2 ? (
-        <path d="M -11 -15 Q 0 -25 11 -15 L 10 -8 Q 0 -10 -10 -8 Z" fill={hair} />
+      ) : variant < 3 ? (
+        <path d="M -6 -12.2 Q 0 -18.5 6 -12.2 Q 5.8 -10.5 0 -11 Q -5.8 -10.5 -6 -12.2 Z" fill={hair} />
+      ) : variant < 5 ? (
+        <path d="M -6.2 -11.8 Q 0 -18 5.8 -12.5 Q 5.5 -10.5 0.5 -11 Q -5 -10.8 -6.2 -11.8 Z" fill={hair} />
       ) : (
-        <ellipse cx={0} cy={-19} rx={10} ry={5.5} fill={hair} />
+        <ellipse cx={0} cy={-13.5} rx={5.8} ry={3.2} fill={hair} />
       )}
 
-      {/* Face */}
-      <circle cx={-3.6} cy={-14.2} r={1.6} fill="#1e293b" />
-      <circle cx={3.6} cy={-14.2} r={1.6} fill="#1e293b" />
-      <circle cx={-3.2} cy={-14.6} r={0.5} fill="#fff" />
-      <circle cx={4} cy={-14.6} r={0.5} fill="#fff" />
-      {variant === 1 && (
-        <path d="M -9 -14 Q -11 -14 -9.5 -12" fill="none" stroke="#1e293b" strokeWidth={1.2} />
-      )}
-      {isFemale && (
-        <>
-          <ellipse cx={-7} cy={-10.5} rx={2} ry={1.2} fill="#e8a0a0" opacity={0.5} />
-          <ellipse cx={7} cy={-10.5} rx={2} ry={1.2} fill="#e8a0a0" opacity={0.5} />
-        </>
-      )}
+      {/* Face features */}
+      <path d="M -4.2 -11.2 Q -2.8 -11.8 -1.5 -11" fill="none" stroke={hair} strokeWidth={0.85} strokeLinecap="round" />
+      <path d="M 1.5 -11 Q 2.8 -11.8 4.2 -11.2" fill="none" stroke={hair} strokeWidth={0.85} strokeLinecap="round" />
+      <ellipse cx={-2.4} cy={-9.5} rx={1.05} ry={1.15} fill="#fff" />
+      <ellipse cx={2.4} cy={-9.5} rx={1.05} ry={1.15} fill="#fff" />
+      <ellipse cx={-2.35} cy={-9.45} rx={0.62} ry={0.7} fill="#3d2918" />
+      <ellipse cx={2.45} cy={-9.45} rx={0.62} ry={0.7} fill="#3d2918" />
+      <circle cx={-2.15} cy={-9.7} r={0.22} fill="#fff" />
+      <circle cx={2.65} cy={-9.7} r={0.22} fill="#fff" />
+      <path d="M 0 -9 L -0.8 -6.6 Q 0 -6.2 0.8 -6.6 Z" fill={skinShade} opacity={0.5} />
       <path
         d={
           phase === "break"
-            ? "M -3.2 -9.5 Q 0 -6.5 3.2 -9.5"
+            ? "M -2 -5.2 Q 0 -3.8 2 -5.2"
             : working
-              ? "M -2.8 -9.8 Q 0 -8.5 2.8 -9.8"
-              : "M -3.2 -10 Q 0 -7.8 3.2 -10"
+              ? "M -1.7 -5.4 Q 0 -4.8 1.7 -5.4"
+              : "M -2 -5.5 Q 0 -4.3 2 -5.5"
         }
         fill="none"
-        stroke="#b45309"
-        strokeWidth={1.3}
+        stroke="#9a4a2a"
+        strokeWidth={0.95}
         strokeLinecap="round"
       />
+      {isFemale && (
+        <>
+          <ellipse cx={-4.4} cy={-7} rx={1.2} ry={0.75} fill="#e8a0a0" opacity={0.32} />
+          <ellipse cx={4.4} cy={-7} rx={1.2} ry={0.75} fill="#e8a0a0" opacity={0.32} />
+        </>
+      )}
 
-      {/* Status */}
       <circle
         cx={0}
-        cy={40}
-        r={4}
+        cy={50}
+        r={3}
         fill={
           status === "BUSY"
             ? "#f59e0b"
@@ -265,21 +232,19 @@ export default function AvatarFigure({
         }
       />
 
-      {/* Level */}
-      <g transform="translate(18,-22)">
-        <circle r={9} fill="#1a2330" stroke="#c4a35a" strokeWidth={1.6} />
-        <text textAnchor="middle" y={3.8} fill="#c4a35a" fontSize={10} fontWeight={800}>
+      <g transform="translate(13,-22)">
+        <circle r={7} fill="#1a2330" stroke="#c4a35a" strokeWidth={1.2} />
+        <text textAnchor="middle" y={3} fill="#c4a35a" fontSize={8} fontWeight={800}>
           {Math.min(5, Math.max(1, level))}
         </text>
       </g>
 
-      {/* Name */}
-      <rect x={-26} y={-38} width={52} height={12} rx={5} fill="#15202b" opacity={0.88} />
+      <rect x={-20} y={-36} width={40} height={10} rx={3.5} fill="#15202b" opacity={0.9} />
       <text
-        y={-29}
+        y={-28.5}
         textAnchor="middle"
         fill="#f8fafc"
-        fontSize={10}
+        fontSize={8.5}
         fontWeight={700}
         fontFamily="var(--font-display)"
       >
