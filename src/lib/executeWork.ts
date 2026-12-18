@@ -1,5 +1,5 @@
 import { prisma } from "./prisma";
-import { chatCompletion } from "./ai";
+import { chatCompletionResult, isAiFailureText } from "./ai";
 import { toTaskDTO } from "./office";
 import type { TaskDTO } from "./types";
 
@@ -52,7 +52,7 @@ async function produceDeliverable(
   title: string,
   description: string,
   stage: string | null
-): Promise<string> {
+): Promise<{ ok: true; text: string } | { ok: false; text: string; error: string }> {
   const system = `${agent.systemPrompt}
 
 الحواجز: ${agent.guardrails}
@@ -66,7 +66,15 @@ async function produceDeliverable(
 ${stage ? `مرحلة خط الأنابيب: ${stage}` : ""}
 اكتب النتيجة كمنتج عمل جاهز للمراجعة.`;
 
-  return chatCompletion(system, user);
+  const result = await chatCompletionResult(system, user);
+  if (!result.ok || isAiFailureText(result.text)) {
+    return {
+      ok: false,
+      text: result.text,
+      error: result.ok ? "ai_failure_text" : result.error,
+    };
+  }
+  return { ok: true, text: result.text };
 }
 
 /**
@@ -125,21 +133,88 @@ export async function executeTask(
     });
   }
 
-  const deliverable = await produceDeliverable(
+  const produced = await produceDeliverable(
     agent,
     task.title,
     task.description,
     task.stage
   );
 
+  // After a long AI call the DB may have been reseeded — task id gone.
+  const stillThere = await prisma.task.findUnique({ where: { id: task.id } });
+  let finalId = task.id;
+
+  if (!produced.ok) {
+    const failNote = `تعذر إكمال المهمة عبر Gemini (${produced.error}). أعد التنفيذ أو راجع المفاتيح في الإعدادات.`;
+    if (stillThere) {
+      await prisma.task.update({
+        where: { id: task.id },
+        data: {
+          status: "IN_PROGRESS",
+          deliverable: null,
+          approvalNote: failNote,
+          progressPercent: 35,
+          progressLabel: "تعذر الرد من Gemini — بانتظار إعادة المحاولة",
+          completedAt: null,
+        },
+      });
+    } else {
+      const assignee = await prisma.agent.findFirst({
+        where: { OR: [{ id: agent.id }, { name: agent.name }] },
+      });
+      if (!assignee) {
+        throw new TaskNotFoundError(
+          "الموظف أو المهمة اختفيا بعد إعادة تهيئة القاعدة — حدّث الصفحة وأعد التشغيل"
+        );
+      }
+      const recreated = await prisma.task.create({
+        data: {
+          title: task.title,
+          description: task.description,
+          assignedToId: assignee.id,
+          createdBy: task.createdBy,
+          status: "IN_PROGRESS",
+          deliverable: null,
+          approvalNote: failNote,
+          pipelineId: task.pipelineId,
+          stage: task.stage,
+          startedAt,
+          completedAt: null,
+          progressPercent: 35,
+          progressLabel: "تعذر الرد من Gemini — بانتظار إعادة المحاولة",
+          etaSeconds: DEFAULT_ETA,
+        },
+      });
+      finalId = recreated.id;
+    }
+
+    const assigneeFail = await prisma.agent.findFirst({
+      where: { OR: [{ id: agent.id }, { name: agent.name }] },
+    });
+    if (assigneeFail) {
+      await prisma.message.create({
+        data: {
+          agentId: assigneeFail.id,
+          sender: "SYSTEM",
+          content: `لم تُنجَز المهمة «${task.title}»: ${produced.text.slice(0, 400)}`,
+        },
+      });
+      await refreshAgentAvailability(assigneeFail.id);
+    }
+
+    const failedTask = await prisma.task.findUnique({
+      where: { id: finalId },
+      include: { assignedTo: { include: { department: true } } },
+    });
+    if (!failedTask) throw new TaskNotFoundError();
+    return toTaskDTO(failedTask, { includeSecrets: true });
+  }
+
+  const deliverable = produced.text;
   const nextStatus = needsCeo ? "AWAITING_CEO_APPROVAL" : "COMPLETED";
   const newXp = agent.xp + (needsCeo ? 8 : 15);
   const newLevel = xpForLevel(newXp);
   const completedAt = new Date();
-
-  // After a long AI call the DB may have been reseeded — task id gone.
-  const stillThere = await prisma.task.findUnique({ where: { id: task.id } });
-  let finalId = task.id;
 
   if (stillThere) {
     await prisma.task.update({
